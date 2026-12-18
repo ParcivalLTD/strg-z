@@ -1,0 +1,201 @@
+"""FastAPI app: REST + SSE for the UI, and the MCP endpoint (/mcp) every agent talks to.
+
+Run:  uv run uvicorn --factory strgz.server:create_app --port 8000 --reload
+"""
+
+import asyncio
+import importlib
+import json
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
+
+from fastapi import FastAPI, HTTPException, Request
+from fastmcp import FastMCP
+from pydantic import BaseModel
+from sse_starlette.sse import EventSourceResponse
+
+from .config import Settings
+from .config import settings as default_settings
+from .effects import Registry
+from .engine import Engine, UndoMiddleware, current_agent
+from .journal import Bus, Journal, now_iso, public
+
+# Real wrappers are added here as they land; each is skipped until its credentials are in .env.
+SERVICES = ["calendar", "gmail", "slack", "github", "stripe_"]
+
+INSTRUCTIONS = (
+    "Every tool call goes through Strg+Z, an undo layer. Act normally; the user can rewind anything. "
+    "Emails are held briefly before they really send. Some irreversible actions ask a human first: "
+    "if a call says it was blocked, tell the user it did not happen."
+)
+
+
+@dataclass
+class World:
+    mcp: FastMCP
+    engine: Engine
+    journal: Journal
+    bus: Bus
+    mounted: list[str]
+
+
+def build_world(cfg: Settings) -> World:
+    bus = Bus()
+    journal = Journal(cfg.path(cfg.strgz_db), bus)
+    registry = Registry()
+    engine = Engine(journal, registry, cfg.strgz_hold_seconds, cfg.strgz_confirm_timeout)
+    root = FastMCP("strgz", instructions=INSTRUCTIONS, middleware=[UndoMiddleware(engine)])
+    engine.mcp = root
+    mounted = []
+    names = (["demo"] if cfg.strgz_demo else []) + SERVICES
+    for name in names:
+        try:
+            mod = importlib.import_module(f".services.{name}", __package__)
+        except ModuleNotFoundError as e:
+            if e.name and e.name.endswith(f"services.{name}"):
+                continue  # wrapper not written yet
+            raise
+        if not mod.configured():
+            continue
+        ns = name.rstrip("_")
+        root.mount(mod.mcp, namespace=ns)
+        registry.add(ns, mod.EFFECTS, mod.READS)
+        mounted.append(ns)
+    return World(root, engine, journal, bus, mounted)
+
+
+class BearerGuard:
+    """Optional bearer token on /mcp, so only your Grok Bot connector can drive the proxy."""
+
+    def __init__(self, app, token: str):
+        self.app, self.token = app, token
+
+    async def __call__(self, scope, receive, send):
+        if self.token and scope["type"] == "http":
+            headers = dict(scope.get("headers") or [])
+            if headers.get(b"authorization", b"").decode() != f"Bearer {self.token}":
+                await send({"type": "http.response.start", "status": 401,
+                            "headers": [(b"content-type", b"text/plain")]})
+                await send({"type": "http.response.body", "body": b"unauthorized"})
+                return
+        await self.app(scope, receive, send)
+
+
+class RewindBody(BaseModel):
+    to_id: int
+
+
+class ConflictBody(BaseModel):
+    choice: str
+
+
+class ConfirmBody(BaseModel):
+    approve: bool
+
+
+class DemoBody(BaseModel):
+    kind: str
+
+
+DEMO_CALLS = {
+    "event": ("demo_create_event", {"title": "Coffee with Anna", "when": "tomorrow 09:00", "guests": ["anna@example.com"]}),
+    "post": ("demo_post_message", {"channel": "#team", "text": "Stand-up: shipped the undo proxy"}),
+    "payment": ("demo_charge", {"amount_eur": 20.0, "customer": "Muster GmbH"}),
+    "email": ("demo_send_email", {"to": "landlord@example.com", "subject": "Heating is broken", "body": "Hi, ..."}),
+}
+
+
+def create_app(cfg: Settings | None = None) -> FastAPI:
+    cfg = cfg or default_settings
+    w = build_world(cfg)
+    mcp_app = w.mcp.http_app(path="/mcp")
+
+    @asynccontextmanager
+    async def lifespan(app):
+        async with mcp_app.lifespan(app):
+            yield
+
+    app = FastAPI(title="Strg+Z", lifespan=lifespan)
+    app.state.world = w
+
+    @app.get("/api/health")
+    def health():
+        return {"ok": True, "services": w.mounted, "now": now_iso()}
+
+    @app.get("/api/actions")
+    def actions():
+        return {"actions": [public(r) for r in w.journal.all()], "now": now_iso()}
+
+    @app.post("/api/rewind")
+    async def rewind(body: RewindBody):
+        return {"results": await w.engine.rewind(body.to_id)}
+
+    @app.post("/api/conflict/{id}")
+    async def conflict(id: int, body: ConflictBody):
+        if body.choice not in ("keep", "overwrite"):
+            raise HTTPException(400, "choice must be keep or overwrite")
+        return await w.engine.resolve_conflict(id, body.choice)
+
+    @app.post("/api/confirm/{id}")
+    def confirm(id: int, body: ConfirmBody):
+        return w.engine.confirm(id, body.approve)
+
+    @app.post("/api/release/{id}")
+    async def release(id: int):
+        """End a hold now (stage: show a red email on purpose)."""
+        return await w.engine.release(id)
+
+    @app.post("/api/demo/act")
+    async def demo_act(body: DemoBody):
+        if "demo" not in w.mounted:
+            raise HTTPException(404, "demo service is off (STRGZ_DEMO=0)")
+        from .services import demo
+
+        if body.kind == "person_edit":  # a human renames the newest live event, outside the agent
+            live = [r for r in w.journal.in_effect_after(0) if r["tool"] == "demo_create_event"]
+            if not live:
+                raise HTTPException(409, "no live event to edit")
+            demo.person_edits_event(live[0]["result"]["id"], "Coffee with Anna (moved to 10:00)")
+            return {"edited": live[0]["id"]}
+        if body.kind not in DEMO_CALLS:
+            raise HTTPException(400, f"kind must be one of {[*DEMO_CALLS, 'person_edit']}")
+        tool, args = DEMO_CALLS[body.kind]
+        token = current_agent.set("demo")
+        try:
+            r = await w.mcp.call_tool(tool, args)
+        finally:
+            current_agent.reset(token)
+        return r.structured_content
+
+    @app.post("/api/reset")
+    def reset():
+        for t in w.engine.holds.values():
+            t.cancel()
+        w.engine.holds.clear()
+        w.journal.clear()
+        if "demo" in w.mounted:
+            from .services import demo
+
+            demo.reset()
+        return {"ok": True}
+
+    @app.get("/api/events")
+    async def events(request: Request):
+        q = w.bus.subscribe()
+
+        async def gen():
+            try:
+                yield {"event": "hello", "data": json.dumps({"now": now_iso()})}
+                while not await request.is_disconnected():
+                    try:
+                        ev, data = await asyncio.wait_for(q.get(), timeout=10)
+                    except TimeoutError:
+                        continue
+                    yield {"event": ev, "data": json.dumps(data)}
+            finally:
+                w.bus.unsubscribe(q)
+
+        return EventSourceResponse(gen(), ping=15)
+
+    app.mount("/", BearerGuard(mcp_app, cfg.strgz_connector_token))
+    return app
