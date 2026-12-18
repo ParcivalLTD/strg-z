@@ -175,18 +175,17 @@ def test_api_runs_a_card_and_lists_cards(tmp_path):
         assert http.post("/api/agent/run", json={}).status_code == 400
 
 
-def test_cli_config_is_outside_repo_mode_600_and_labels_grok_loop(tmp_path):
-    path = agent.write_cli_config(
-        "http://127.0.0.1:8000/mcp", token="s3cret", workspace=tmp_path / "outside"
-    )
+def test_cli_workspace_is_inside_repo_scratch_mode_600_and_labels_grok_loop():
+    agent._CLI_WORKSPACE = None
+    ws = agent._cli_workspace()
+    assert ws.resolve() == (ROOT / ".scratch" / "grok-agent").resolve()
+    assert any(line.strip() == ".scratch/" for line in (ROOT / ".gitignore").read_text().splitlines())
+    path = agent.write_cli_config("http://127.0.0.1:8000/mcp", token="s3cret", workspace=ws)
     text = path.read_text()
     assert 'X-Agent = "grok-loop"' in text
     assert 'Authorization = "Bearer s3cret"' in text
     assert 'url = "http://127.0.0.1:8000/mcp"' in text
     assert path.stat().st_mode & 0o777 == stat.S_IRUSR | stat.S_IWUSR
-    repo = ROOT.resolve()
-    cwd = path.parent.parent.resolve()
-    assert cwd != repo and repo not in cwd.parents
 
 
 async def test_run_task_cli_fills_steps_from_journal(tmp_path):
@@ -218,6 +217,7 @@ async def test_run_task_cli_fills_steps_from_journal(tmp_path):
 
     cfg = Settings(_env_file=None, strgz_db=str(tmp_path / "unused.sqlite"),
                    strgz_connector_token="tok", xai_api_key="")
+    agent._CLI_TRUSTED = True  # skip inspect; this test covers journal steps + --tools/cwd
     with patch("strgz.agent.shutil.which", return_value="/usr/bin/grok"), \
             patch("strgz.agent.asyncio.create_subprocess_exec", new_callable=AsyncMock) as spawn:
         spawn.return_value = Proc()
@@ -230,9 +230,73 @@ async def test_run_task_cli_fills_steps_from_journal(tmp_path):
     assert json.loads(run.steps[0].result) == {"event_id": "e1"}
     assert all(r["id"] > before or r["tool"] != "demo_create_event" for r in journal.all())
 
+    args = list(spawn.await_args.args)
+    assert "--tools" in args
+    assert args[args.index("--tools") + 1] == "search_tool,use_tool"
+    assert '""' not in args and "" not in args[args.index("--tools"):]
     cwd = Path(spawn.await_args.kwargs["cwd"]).resolve()
-    repo = ROOT.resolve()
-    assert cwd != repo and repo not in cwd.parents
+    assert cwd == (ROOT / ".scratch" / "grok-agent").resolve()
     config = (cwd / ".grok" / "config.toml").read_text()
     assert 'X-Agent = "grok-loop"' in config
     assert 'Authorization = "Bearer tok"' in config
+
+
+async def test_run_task_cli_rejects_untrusted_workspace(tmp_path):
+    agent._CLI_TRUSTED = None
+    agent._CLI_WORKSPACE = None
+
+    class InspectProc:
+        returncode = 0
+
+        async def communicate(self):
+            return b"Project trusted: no\n", b""
+
+        def kill(self):
+            pass
+
+    cfg = Settings(_env_file=None, strgz_db=str(tmp_path / "unused.sqlite"), xai_api_key="")
+    with patch("strgz.agent.shutil.which", return_value="/usr/bin/grok"), \
+            patch("strgz.agent.asyncio.create_subprocess_exec", new_callable=AsyncMock) as spawn:
+        spawn.return_value = InspectProc()
+        with pytest.raises(RuntimeError, match="Grok does not trust this repository yet"):
+            await agent.run_task_cli("do it", settings=cfg, journal=Journal(tmp_path / "j.sqlite", Bus()))
+
+    assert spawn.await_count == 1
+    assert spawn.await_args.args[1] == "inspect"
+    assert "-p" not in spawn.await_args.args
+
+
+async def test_run_task_cli_proceeds_when_project_trusted(tmp_path):
+    agent._CLI_TRUSTED = None
+    agent._CLI_WORKSPACE = None
+    envelope = json.dumps({"result": "ok"}).encode()
+    calls: list[tuple] = []
+
+    class Proc:
+        def __init__(self, kind: str):
+            self.kind = kind
+            self.returncode = 0
+
+        async def communicate(self):
+            if self.kind == "inspect":
+                return b"Project trusted: yes\n", b""
+            return envelope, b""
+
+        def kill(self):
+            pass
+
+    async def spawn(*args, **kwargs):
+        kind = "inspect" if args[1:2] == ("inspect",) else "agent"
+        calls.append((kind, args, kwargs))
+        return Proc(kind)
+
+    cfg = Settings(_env_file=None, strgz_db=str(tmp_path / "unused.sqlite"), xai_api_key="")
+    with patch("strgz.agent.shutil.which", return_value="/usr/bin/grok"), \
+            patch("strgz.agent.asyncio.create_subprocess_exec", side_effect=spawn):
+        run = await agent.run_task_cli("do it", settings=cfg, journal=Journal(tmp_path / "j.sqlite", Bus()))
+
+    assert run.reply == "ok"
+    assert [c[0] for c in calls] == ["inspect", "agent"]
+    agent_args = list(calls[1][1])
+    assert agent_args[agent_args.index("--tools") + 1] == "search_tool,use_tool"
+    assert agent._CLI_TRUSTED is True
