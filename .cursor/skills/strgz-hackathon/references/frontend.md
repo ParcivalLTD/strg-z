@@ -32,54 +32,10 @@ a conflict, the expected and actual states are in `verify.expected` and `verify.
 alters a field, update `docs/api.md`, `api.ts` and `mock.ts` in the same commit, or mock mode drifts away
 from the real thing.
 
-## The look: Grok / Cursor
+## Design
 
-Restraint. Mostly black, hairline borders, one sans and one mono, and status colours used as dots, rings
-and text, never as big fills. It should look like a tool made by people who build developer tools.
-
-Use the tokens in `style.css` instead of new literal values:
-
-| Token | Value | Use |
-|---|---|---|
-| `--bg` / `--surface` / `--surface-2` | `#050505` / `#0f0f0f` / `#161616` | Canvas, panels, raised |
-| `--line` / `--line-strong` | white at 8% / 14% | 1px borders |
-| `--text` / `--text-2` / `--text-3` | `#ededed` / `#a1a1a1` / `#6b6b6b` | Primary, secondary, tertiary |
-| `--green` / `--amber` / `--red` | `#4ade80` / `#fbbf24` / `#f87171` | Undo class: dots, rings, labels |
-| `--*-soft` | colour at 14% | Faint backgrounds behind badges only |
-| `--font-sans` / `--font-mono` | Geist Sans / Geist Mono | Mono for times, tool names, labels |
-| `--dur` / `--ease` | 200ms / `cubic-bezier(0.2,0.7,0.2,1)` | All transitions |
-| `--radius` | 8px | Cards, buttons |
-
-Rules, with the reason for each:
-
-- **No external requests.** That means no CDN, no Google Fonts and no remote images. Venue Wi-Fi is
-  unreliable, and the fonts are already bundled through `@fontsource`.
-- **No emoji and no icon library.** `ServiceGlyph` draws simple monochrome glyphs.
-- **Motion stays between 150 and 250 ms** and respects `prefers-reduced-motion`. During the rewind, the
-  row-by-row change *is* the show, so don't hide it behind long animations.
-- **Small labels are uppercase mono with letter-spacing.** Keyboard hints use keycaps.
-- **Struck-through rows stay visible** (`undone`, `compensated`, `blocked`), because judges need to see
-  what was undone.
-
-## Audit before calling the UI ready
-
-A short pass, because a judge notices these within seconds:
-
-- Colours and spacing come from the tokens, with no stray hex values in components.
-- Contrast is at least 4.5:1 for text and 3:1 for large text and controls. `--text-3` on `--bg` is only for
-  minor labels.
-- Focus rings are visible. Everything clickable is a real `<button>` or `<a>`, and the slider works with
-  the keyboard.
-- The empty, loading, error and "backend unreachable" states all look intentional, never a blank screen.
-- Nothing scrolls sideways at 1280×720, 1440×900 or 1920×1080.
-
-## Projector and second screen
-
-- Test `?stage=1` at 1920×1080 on the real projector at 19:30. Check that nothing scrolls horizontally
-  and the slider handle is big enough to grab.
-- Second screen: the real apps in a grid (Calendar, recipient inbox or Mailpit at `:8025`, Slack, the
-  GitHub sandbox, Stripe test dashboard). Brief F's `?world=1` is only for services that run on the demo
-  world.
+Every visual, copy and accessibility rule is in `references/design.md`. Read it before touching
+anything a person sees.
 
 ## Check before calling a UI change done
 
@@ -92,5 +48,4 @@ Then open `http://localhost:5173/?dev=1` against the running backend, trigger ac
 sat down", and check that the conflict dialog and `Ctrl+Z` behave. `?mock=1` alone is not enough, because
 mock mode can't catch contract drift.
 
-Use the `design` skill (Grok Build) for a second opinion on
-polish, but keep its suggestions inside the tokens above.
+Use the `design` skill (Grok Build) for a second opinion, inside the rules in `references/design.md`.
