@@ -2,7 +2,9 @@
 
 Undo for AI agents acting in real apps.
 
-**▶ [Watch the launch film](docs/assets/strgz-launch-film.mp4)** (1:55, narrated)
+[![Strg+Z rewinding an agent's work across Slack, Calendar, Gmail, Stripe and a project board](docs/assets/strgz-launch-film.gif)](docs/assets/strgz-launch-film.mp4?raw=true)
+
+**▶ [Watch the full launch film](docs/assets/strgz-launch-film.mp4?raw=true)** (1:55, narrated)
 
 [Architecture](#architecture) · [Run it](#run-it) · [How it was built](#how-it-was-built) ·
 [Task cards](docs/task-cards.md) · [API contract](docs/api.md)
