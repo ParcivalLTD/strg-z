@@ -15,13 +15,15 @@ from typing import Any
 from uuid import uuid4
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from fastmcp import Client, FastMCP
 from livekit.api import AccessToken, VideoGrants
 from pydantic import BaseModel
 from sse_starlette.sse import EventSourceResponse
 
 from . import agent
-from .config import Settings
+from .config import ROOT, Settings
 from .config import settings as default_settings
 from .effects import Registry
 from .engine import Engine, UndoMiddleware, current_agent
@@ -366,7 +368,11 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
             finally:
                 w.bus.unsubscribe(q)
 
-        return EventSourceResponse(gen(), ping=15)
+        return EventSourceResponse(
+            gen(),
+            ping=15,
+            headers={"X-Accel-Buffering": "no", "Cache-Control": "no-cache"},
+        )
 
     @app.post("/api/voice/token")
     def voice_token():
@@ -390,6 +396,21 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
             .to_jwt()
         )
         return {"url": cfg.livekit_url, "token": token, "room": VOICE_ROOM}
+
+    dist = ROOT / "web" / "dist"
+    if (dist / "index.html").is_file():
+        if (dist / "assets").is_dir():
+            app.mount("/assets", StaticFiles(directory=dist / "assets"), name="web-assets")
+
+        @app.get("/", include_in_schema=False)
+        def spa_index():
+            return FileResponse(dist / "index.html")
+
+        if (dist / "favicon.svg").is_file():
+
+            @app.get("/favicon.svg", include_in_schema=False)
+            def spa_favicon():
+                return FileResponse(dist / "favicon.svg")
 
     app.mount("/", BearerGuard(mcp_app, cfg.strgz_connector_token))
     return app

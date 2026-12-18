@@ -64,9 +64,9 @@ Mailpit (`:8025`) is a local real SMTP inbox used when Google OAuth is not confi
 |---|---|---|
 | Agent capability | 30% | Grok runs the six [task cards](docs/task-cards.md) through `/mcp` ([`agent.py`](backend/strgz/agent.py), [PR #2](https://github.com/ParcivalLTD/strg-z/pull/2)); Mazed voice tools call the same API ([PR #3](https://github.com/ParcivalLTD/strg-z/pull/3)); unknown-tool undo via [`infer.py`](backend/strgz/infer.py) |
 | Usefulness & impact | 25% | Real Calendar, Gmail/Mailpit, Slack, GitHub and Stripe test-mode wrappers under one rewind slider; holds keep mail and charges from going out until release |
-| Use of Grok Build | 15% | Parallel workstreams A–F with briefs in [`docs/briefs/`](docs/briefs/), shared skill [`.cursor/skills/strgz-hackathon`](.cursor/skills/strgz-hackathon), PRs #1–#4 merged after tests — see [How it was built](#how-it-was-built) |
+| Use of Grok Build | 15% | Parallel workstreams A–J + Tape UI with contract briefs in [`docs/briefs/`](docs/briefs/), shared skill [`.cursor/skills/strgz-hackathon`](.cursor/skills/strgz-hackathon), and PRs #1–#12 merged after verification gates — see [How it was built](#how-it-was-built) |
 | Creativity | 15% | Holds + ask-first for "irreversible" actions; inferred undo for tools with no `EFFECTS` entry; conflict check that refuses to overwrite a person |
-| Demo & pitch | 15% | Timeline + scrubber ([merge `ui-timeline`](https://github.com/ParcivalLTD/strg-z/commit/6a2ba3b)), clickable task cards and Board panel ([PR #4](https://github.com/ParcivalLTD/strg-z/pull/4)), Mazed call panel; plan and cut order in [PLAN.md](PLAN.md) |
+| Demo & pitch | 15% | Brutalist-minimalist rewind instrument ([PR #9](https://github.com/ParcivalLTD/strg-z/pull/9)), live second-screen World Grid (`?world=1`, [PR #8](https://github.com/ParcivalLTD/strg-z/pull/8)), clickable task cards ([PR #4](https://github.com/ParcivalLTD/strg-z/pull/4)), Mazed voice call panel ([PR #3](https://github.com/ParcivalLTD/strg-z/pull/3)), and one-command [`demo_reset.sh`](scripts/demo_reset.sh) ([PR #7](https://github.com/ParcivalLTD/strg-z/pull/7)) |
 
 ## Quickstart
 
@@ -80,7 +80,8 @@ URL modes (UI at `http://localhost:5173/`):
 | Query | Effect |
 |---|---|
 | `?dev=1` | Demo buttons and in-memory world tools |
-| `?stage=1` | Projector-friendly stage layout |
+| `?world=1` | Live second-screen 4-pane World Grid (Calendar with human-edit button, Chat, Payments, Mail) |
+| `?stage=1` | Projector-friendly stage layout (`≥ 20 px`, high contrast) |
 | `?mock=1` | Whole timeline/slider in the browser with a simulated world (no backend) |
 
 ```bash
@@ -99,7 +100,9 @@ Voice (Mazed): `scripts/install_mazed.sh`, set `MAZED_API_KEY` + `LIVEKIT_*`, st
 
 ## How it was built
 
-Built at the Grok Build Hackathon Vienna, 18 Dec 2026, from the git history below — not from memory.
+Built at the Grok Build Hackathon Vienna, 18 Dec 2026, from parallel Grok Build Cloud Agent PRs (`#1`–`#9`):
+
+![Grok Build parallel cloud agents](docs/assets/grok-build-agents.png)
 
 ### Workstreams
 
@@ -112,11 +115,15 @@ Built at the Grok Build Hackathon Vienna, 18 Dec 2026, from the git history belo
 | C Stripe | [C](docs/briefs/C-stripe.md) | [#1](https://github.com/ParcivalLTD/strg-z/pull/1) | Manual-capture PaymentIntent; cancel/refund verified by re-read | [`test_stripe.py`](backend/tests/test_stripe.py); live test-mode gate; `pytest` + `ruff` |
 | D Agent + infer | [D](docs/briefs/D-agent-loop-and-infer.md) | [#2](https://github.com/ParcivalLTD/strg-z/pull/2) | Grok loop, six task cards, unknown-tool undo inference | [`test_agent.py`](backend/tests/test_agent.py), [`test_infer.py`](backend/tests/test_infer.py); `pytest` + `ruff` |
 | E Mazed voice | [E](docs/briefs/E-mazed-voice.md) | [#3](https://github.com/ParcivalLTD/strg-z/pull/3) | Percept-1 LiveKit worker, token API, call panel | [`test_voice.py`](backend/tests/test_voice.py); `pnpm build`; `pytest` + `ruff` |
-| F Judge UI | [F](docs/briefs/F-world-grid.md)* | [#4](https://github.com/ParcivalLTD/strg-z/pull/4) | Clickable task cards bar + live Board panel | `pnpm build`; board API tests |
+| F Judge UI (wave 1) | [F](docs/briefs/F-world-grid.md) | [#4](https://github.com/ParcivalLTD/strg-z/pull/4) | Clickable task cards bar + live Board panel | `pnpm build`; board API tests |
+| I Live test fixes | [I](docs/briefs/I-live-test-fixes.md) | [#5](https://github.com/ParcivalLTD/strg-z/pull/5) | Grok CLI inference cwd fix, `grok-loop` agent header, journal steps | `pytest` + `ruff` + live Grok CLI board undo |
+| H Judge README | [H](docs/briefs/H-readme-for-judges.md) | [#6](https://github.com/ParcivalLTD/strg-z/pull/6) | Architecture Mermaid diagram, rubric table, git-grounded build log | Secret audit + preflight |
+| G Demo hardening | [G](docs/briefs/G-demo-hardening.md) | [#7](https://github.com/ParcivalLTD/strg-z/pull/7) | [`scripts/demo_reset.sh`](scripts/demo_reset.sh), [`test_demo_path.py`](backend/tests/test_demo_path.py), `ConnectionBanner`, stage readability | `pytest` + `pnpm build` + live reset check |
+| F World Grid (wave 2) | [F](docs/briefs/F-world-grid.md) | [#8](https://github.com/ParcivalLTD/strg-z/pull/8) | Live 4-pane second-screen `?world=1` grid + human-edit conflict button | [`test_world.py`](backend/tests/test_world.py); `pnpm build` |
+| J Frontend restyle | [J](docs/briefs/J-frontend-cursoraustria-restyle.md) | [#9](https://github.com/ParcivalLTD/strg-z/pull/9) | Brutalist-minimalist obsidian design tokens & visual polish | `pnpm build`; live `1920×1080` + `?stage=1` QA |
+| Tape UI + World Board | — | [#11](https://github.com/ParcivalLTD/strg-z/pull/11), [#12](https://github.com/ParcivalLTD/strg-z/pull/12) | Tape playhead UI (`Tape.vue`, `TaskKeys.vue`, `Inspector.vue`) + unknown Board tile in `?world=1` | `pnpm build`; live stack verified |
 
-\*Brief F's later "world grid" (`?world=1`) is **not** on `main` yet; PR #4 is the earlier F delivery (task cards + Board). Wave-2 briefs G/H/I are open in parallel.
-
-Merge commits: `git log --merges` shows PR #1 (C), #2 (D), #3 (E), #4 (F), plus `ui-timeline`.
+Merge commits: `git log --merges` shows PRs #1–#12 plus `ui-timeline`.
 
 ### How the work was split
 
@@ -193,7 +200,6 @@ and rewinds everything; it is skipped without `XAI_API_KEY`.
 
 ## What's next
 
-- **Technical:** land the live second-screen world grid (`?world=1`, brief F wave 2) so demo-world Calendar,
-  chat, payments and mail animate beside the slider without four SaaS logins.
+- **Technical:** package Strg+Z as an installable MCP gateway (`uvx strgz`) with drop-in adapters for Linear, Notion, Jira, and HubSpot, plus signed webhook audit logs.
 - **Users:** teams that let agents act in customer-facing tools (support refunds, sales outreach, ops) —
   undo is what makes giving an agent a real inbox acceptable.
