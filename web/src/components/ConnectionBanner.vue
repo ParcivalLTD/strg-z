@@ -61,28 +61,33 @@ onBeforeUnmount(() => {
 <template>
   <Transition name="banner">
     <div v-if="show" class="banner" role="status" aria-live="polite">
-      Reconnecting to the proxy…
+      <span class="spinner" aria-hidden="true" />
+      Can’t reach the Strg+Z server. Retrying…
     </div>
   </Transition>
 </template>
 
 <style scoped>
 .banner {
-  /* Fixed so App.vue layout stays a trivial two-line merge (no grid row change). */
   position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
+  top: 0.75rem;
+  left: 50%;
+  transform: translateX(-50%);
   z-index: 40;
-  padding: 0.45rem 1.5rem;
-  text-align: center;
-  font-family: var(--font-mono);
-  font-size: 0.78rem;
-  letter-spacing: 0.04em;
-  color: var(--text);
-  background: var(--surface-3);
-  border-bottom: 1px solid var(--line-strong);
-  box-shadow: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.5rem 1rem;
+  font-size: 0.875rem;
+  white-space: nowrap;
+  color: var(--on-primary);
+  background: var(--primary);
+  border-radius: var(--radius-pill);
+  box-shadow: var(--shadow);
+}
+.banner .spinner {
+  border-color: var(--on-primary-dim);
+  border-top-color: var(--on-primary);
 }
 .banner-enter-active,
 .banner-leave-active {
@@ -93,6 +98,6 @@ onBeforeUnmount(() => {
 .banner-enter-from,
 .banner-leave-to {
   opacity: 0;
-  transform: translateY(-4px);
+  transform: translate(-50%, -4px);
 }
 </style>

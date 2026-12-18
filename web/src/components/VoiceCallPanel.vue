@@ -11,6 +11,7 @@ import {
 } from 'livekit-client'
 import { fetchVoiceToken, params } from '../api'
 import { voiceUi } from '../voiceUi'
+import ServiceGlyph from './ServiceGlyph.vue'
 
 type CallState = 'idle' | 'connecting' | 'live' | 'error'
 
@@ -24,9 +25,9 @@ const room = shallowRef<Room | null>(null)
 
 const label = computed(() => {
   if (state.value === 'connecting') return phase.value || 'Connecting…'
-  if (state.value === 'live') return muted.value ? 'Muted' : 'Listening'
-  if (state.value === 'error') return 'Retry voice'
-  return 'Talk to Strg+Z'
+  if (state.value === 'live') return muted.value ? 'Muted · Hang up' : 'Listening · Hang up'
+  if (state.value === 'error') return 'Try voice again'
+  return 'Talk'
 })
 
 watch(
@@ -199,20 +200,30 @@ onBeforeUnmount(() => cleanup(false))
 
 <template>
   <div class="voice" :class="[state, { speaking, muted }]">
-    <span v-if="error" class="mono err" :title="error">{{ error }}</span>
-    <span v-else-if="state === 'live' && lastHeard" class="mono heard" :title="lastHeard">{{ lastHeard }}</span>
-    <button v-if="state === 'live'" type="button" class="btn small ghost" @click="toggleMute">
-      {{ muted ? 'Unmute' : 'Mute' }}
+    <span v-if="error" class="note err" :title="error">{{ error }}</span>
+    <span v-else-if="state === 'live' && lastHeard" class="note" :title="lastHeard">“{{ lastHeard }}”</span>
+    <button
+      v-if="state === 'live'"
+      type="button"
+      class="btn icon ghost"
+      :aria-label="muted ? 'Unmute' : 'Mute'"
+      :aria-pressed="muted"
+      :title="muted ? 'Unmute' : 'Mute'"
+      @click="toggleMute"
+    >
+      <ServiceGlyph service="mic" />
+      <span v-if="muted" class="slash" aria-hidden="true" />
     </button>
     <button
       type="button"
       class="btn voice-btn"
       :class="{ live: state === 'live' }"
       :disabled="state === 'connecting'"
-      :title="error || 'LiveKit voice with Mazed Percept-1'"
+      :title="error || 'Talk to Grok by voice'"
       @click="onPrimary"
     >
-      <span class="pulse" aria-hidden="true" />
+      <span v-if="state === 'live' || state === 'connecting'" class="pulse" aria-hidden="true" />
+      <ServiceGlyph v-else service="mic" />
       <span>{{ label }}</span>
     </button>
   </div>
@@ -223,27 +234,35 @@ onBeforeUnmount(() => cleanup(false))
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 0.5rem;
+  gap: 0.4rem;
   min-width: 0;
   max-width: 28rem;
 }
 .voice-btn {
   position: relative;
   flex: none;
-  height: 2.05rem;
-  padding: 0 1rem;
-  font-size: 0.82rem;
-  border-radius: var(--radius);
-  box-shadow: none;
 }
 .voice-btn.live {
-  color: var(--text);
-  background: var(--surface-3);
-  border-color: var(--line-strong);
+  color: var(--on-primary);
+  background: var(--primary);
+  border-color: var(--primary);
+}
+.voice-btn.live:hover:not(:disabled) {
+  background: var(--primary-hover);
+}
+.ghost {
+  position: relative;
+}
+.slash {
+  position: absolute;
+  width: 1.25rem;
+  height: 1.5px;
+  background: currentColor;
+  transform: rotate(-45deg);
 }
 .pulse {
-  width: 0.42rem;
-  height: 0.42rem;
+  width: 0.5rem;
+  height: 0.5rem;
   border-radius: 50%;
   background: currentColor;
   flex: none;
@@ -253,21 +272,21 @@ onBeforeUnmount(() => cleanup(false))
   animation: blink 1s ease-in-out infinite;
 }
 .voice.live .pulse {
-  background: var(--green);
+  background: var(--green-bg);
 }
 .voice.live.speaking .pulse {
   animation: speak 0.85s ease-in-out infinite;
 }
 .voice.live.muted .pulse {
-  background: var(--amber);
+  background: var(--amber-bg);
   animation: none;
 }
 .voice.error .voice-btn {
+  color: var(--red);
   border-color: var(--red);
 }
-.heard,
-.err {
-  font-size: 0.72rem;
+.note {
+  font-size: 0.8125rem;
   color: var(--text-2);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -289,7 +308,7 @@ onBeforeUnmount(() => cleanup(false))
     opacity: 1;
   }
   50% {
-    transform: scale(1.4);
+    transform: scale(1.5);
     opacity: 0.7;
   }
 }

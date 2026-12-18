@@ -28,24 +28,24 @@ wrong.
 
 ## Tokens
 
-Light theme. Dark text on a light background reads best on screens and in lit rooms (the
-positive-polarity advantage). Avoid pure white and pure black, which glare and smear on projectors. Put the
-tokens in `web/src/style.css` and use only tokens in components.
+Black on white, the owner's call. Dark text on a light background reads best on screens and in lit rooms
+(the positive-polarity advantage). If white glares on the projector, lower its brightness. Put the tokens
+in `web/src/style.css` and use only tokens in components.
 
 | Token | Value | Use | Contrast |
 |---|---|---|---|
-| `--bg` | `#FAFAF9` | Page | |
-| `--surface` | `#FFFFFF` | Rows, dialogs | |
-| `--surface-2` | `#F2F2F0` | Hover, selected row, chips | |
-| `--line` | `#E6E6E3` | Dividers | decorative |
-| `--line-strong` | `#C9C9C4` | Quiet button borders (the label identifies the button) | |
-| `--text` | `#1C1C1E` | Body text | 17:1 |
-| `--text-2` | `#5F5F66` | Times, secondary text | 6.3:1 |
+| `--bg` | `#FFFFFF` | Page | |
+| `--surface` | `#FFFFFF` | Rows, dialogs, the task dock | |
+| `--surface-2` | `#F4F4F3` | Hover, details panel, chips | |
+| `--line` | `#ECECEA` | Dividers | decorative |
+| `--line-strong` | `#D4D4D0` | The spine, quiet button borders (the label identifies the button) | |
+| `--text` | `#111111` | Body text, node rings, the undo preview on the spine | 18.9:1 |
+| `--text-2` | `#6B6B70` | Times, secondary text | 5.3:1 |
 | `--green` / `--green-bg` | `#1F7A4D` / `#E7F4EC` | "Fully undoable", "Undone" | 5.3:1 |
 | `--amber` / `--amber-bg` | `#8A5A00` / `#FDF1DC` | "Undo leaves a trace", "Sends in" | 5.9:1 |
 | `--red` / `--red-bg` | `#B42318` / `#FDECEA` | "Can only be corrected", conflicts, failures | 6.6:1 |
 | `--focus` | `#2563EB` | 2px focus ring, 2px offset | 5.0:1 |
-| `--primary` / `--on-primary` | `#1C1C1E` / `#FFFFFF` | The one filled button | 17:1 |
+| `--primary` / `--on-primary` | `#111111` / `#FFFFFF` | The one filled button, the logo, the toast | 18.9:1 |
 
 Ratios are against `--surface` (computed with the WCAG formula). The coloured texts stay above 4.5:1 on their own `-bg` tint too (green 4.7, amber 5.3, red 5.75). An icon-only button needs a visible label or a 3:1 outline; `--line-strong` is too light for that.
 
@@ -55,8 +55,13 @@ Ratios are against `--surface` (computed with the WCAG formula). The coloured te
 - **Size scale (rem at a 16px root):** 0.8125 meta, 0.9375 body, 1.0625 row sentence, 1.375 heading,
   2.5 the count. Sentence case everywhere: no uppercase labels and no letter-spacing.
 - **Spacing:** a 4px grid: 4, 8, 12, 16, 24, 32, 48. Rows are at least 56px tall.
-- **Shape:** radius 8px for controls, 12px for panels and dialogs. 1px borders. No shadows, except the
-  dialog (one soft shadow) and the toast.
+- **Shape:** every button and chip is a pill (fully rounded); icon buttons and app nodes are circles; 14px
+  for inner boxes, 20px for dialogs. 1px borders. No shadows, except the dialog, the toast and the
+  floating task dock.
+- **Less text, more shape:** let shapes carry the meaning and use words only where a shape can't. The
+  count is a big number; each change is a node on a vertical spine; a plain "done" row shows only its
+  undo-class dot (the word appears on hover/focus and is always in the accessibility tree); a hold is also
+  a ring draining around its node.
 - **Motion:** 150–200ms, ease-out, only to show change: a row striking through, a new row sliding in. Undo
   goes row by row, so the audience watches each change happen. Everything respects
   `prefers-reduced-motion`.
@@ -66,9 +71,10 @@ Ratios are against `--surface` (computed with the WCAG formula). The coloured te
 ## Components
 
 ### Summary header
-"Grok made 5 changes" (heading) and "since you sat down at 14:50" (secondary) on the left; "Undo
-everything" (primary) on the right. While undoing: "Undoing 2 of 5…". With nothing in effect: "Nothing to
-undo" and the button hidden. A connection problem shows here in words ("Reconnecting…"), never only as a
+A big number (the changes still in effect) with "changes in effect" beside it, and "Grok made 5 changes
+since 14:50" below (plus "· 1 needs you" when a row waits on the person); "Undo everything" (primary, with
+the undo glyph) on the right. While undoing, the number counts down live, reads "Undoing…", and "2 of 5"
+shows below. With everything undone: a grey 0, "Everything undone", and the button hidden. A connection problem shows here in words ("Reconnecting…"), never only as a
 dot.
 
 ### History row
@@ -92,8 +98,9 @@ Clicking a row opens its details inline below it: what the agent called, how und
 check result. Raw IDs and tool names appear only there.
 
 ### Undo back to here
-Hovering or focusing a row shows "Undo back to here" on it. That undoes this change and every newer one
-above it, so those rows are shaded while the button shows the count: "Undo 3 changes". This replaces the slider as the main way to rewind: it
+Hovering or focusing a row shows its undo button: the undo glyph, plus the count when it is more than one
+(accessible name "Undo back to here: 3 changes"). Pointing at that button turns the spine black from the
+top down to that row and strikes through every change it would undo, so the result shows before the click. This replaces the slider as the main way to rewind: it
 names the result before the click. A drag handle is optional extra; the row action must work on its own,
 with the keyboard.
 
@@ -107,13 +114,15 @@ Title as a question about people, not systems: "Anna changed this after Grok. Ke
 "Overwrite". Esc closes it and leaves the row in the "Changed by someone else" state.
 
 ### Toast
-After an undo: "3 changes undone" or "Couldn't undo 1 change: see the list". Bottom centre, `role="status"`,
+After an undo: "3 changes undone" or "Couldn't undo 1 change: see the list". A black pill at the top centre
+(the task dock owns the bottom), `role="status"`,
 gone after 5s, never covering the focused element (WCAG 2.4.11).
 
 ### Task buttons and Talk
-A "Try a task" row of six quiet buttons, each a short verb phrase ("Book coffee with Anna"). The `1`–`6`
-key hint is secondary text inside the button, not a keycap. "Talk to Grok" is a quiet button with a mic
-glyph; while live it reads "Listening… · Hang up".
+A floating pill dock at the bottom holds six quiet buttons, each a short phrase with its `1`–`6` key in a
+small circle (it fills black on hover, and a spinner replaces it while that task runs). Agent status ("Grok
+is working…", or why it stopped) shows as a small pill above the dock. "Talk" is a quiet pill with a mic
+glyph in the header; while live it fills black and reads "Listening · Hang up".
 
 ### Empty and error states
 - Empty: "Nothing to undo yet" and "Run a task, and every change Grok makes shows up here."
