@@ -137,7 +137,9 @@ const progressPct = computed(() => {
       </span>
       <span class="hints">
         <span class="kbd">←</span><span class="kbd">→</span>
-        <span class="hint-text">scrub</span>
+        <span class="hint-text">one stop</span>
+        <span class="kbd">Home</span>
+        <span class="hint-text">to 0</span>
         <span class="kbd">Ctrl</span><span class="kbd">Z</span>
         <span class="hint-text">undo last</span>
       </span>
@@ -363,8 +365,10 @@ const progressPct = computed(() => {
   outline: none;
 }
 .handle:focus-visible {
+  outline: 2px solid rgba(237, 237, 237, 0.85);
+  outline-offset: 3px;
   box-shadow:
-    0 0 0 4px rgba(255, 255, 255, 0.2),
+    0 0 0 4px rgba(255, 255, 255, 0.22),
     0 6px 18px rgba(0, 0, 0, 0.6);
 }
 .dragging .handle {

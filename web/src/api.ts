@@ -108,6 +108,16 @@ export async function fetchVoiceToken(): Promise<VoiceToken> {
   return req('POST', '/api/voice/token')
 }
 
+/** True when `/api/health` answers OK. Used by the connection banner; never throws. */
+export async function checkHealth(): Promise<boolean> {
+  try {
+    const res = await fetch('/api/health', { method: 'GET' })
+    return res.ok
+  } catch {
+    return false
+  }
+}
+
 async function req<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
   const res = await fetch(path, {
     method,
