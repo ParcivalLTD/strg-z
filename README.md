@@ -38,6 +38,22 @@ Copy `services/demo.py`: tools on a `FastMCP` server, an `EFFECTS` entry per wor
 returns an `UndoPlan` (undo call, read call, expected state after undo, colour), `READS` for read-only tools,
 and `configured()` checking its env vars. Add the module name to `SERVICES` in `server.py`.
 
+## How it was built
+
+Built solo in the six-hour window (12:00–18:00). Which tool built which part:
+
+| Part | Built with |
+|---|---|
+| Plan, API contract, core engine (`engine.py`, `effects.py`, `journal.py`, `server.py`), demo service, tests, scripts | Grok Build, 12:00–12:40 |
+| Timeline + slider UI (`web/`) | Grok Build subagent, in parallel with the core |
+| Service wrappers: Calendar, Slack, GitHub, Stripe | Grok Build parallel agents — _fill in: agents, branches, commits_ |
+| Grok agent loop + task cards | Grok Build — _fill in_ |
+| Mazed Percept-1 voice agent + call panel | Grok Build — _fill in_ |
+| Unknown-tool undo inference | Grok Build — _fill in_ |
+
+_Fill in before submitting: how the Grok Build agents were split, what each was told, what you changed by
+hand, and a screenshot of the agents window._
+
 ## Tests
 
 ```bash
