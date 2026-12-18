@@ -26,7 +26,7 @@ from . import agent
 from .config import ROOT, Settings
 from .config import settings as default_settings
 from .effects import Registry
-from .engine import Engine, UndoMiddleware, current_agent
+from .engine import Engine, UndoMiddleware, calling_agent, current_agent
 from .infer import Inferrer, grok_brain, grok_cli_brain
 from .journal import Bus, Journal, now_iso, public
 
@@ -54,6 +54,26 @@ class World:
     cli_agent: bool = False  # True when running via local `grok` Build CLI without XAI_API_KEY
 
 
+def add_self_undo_tools(root: FastMCP, engine: Engine) -> None:
+    """Undo as a tool for the agent itself: it can see what it did and take back its own mistakes."""
+
+    @root.tool(name="strgz_my_actions", annotations={"readOnlyHint": True})
+    def my_actions(limit: int = 20) -> dict:
+        """List the actions you took through Strg+Z, newest first, with the id of each.
+
+        Use it when you suspect one of your earlier actions was wrong (wrong person, client, channel,
+        amount or date). Only your own actions are listed."""
+        return {"actions": engine.own_actions(calling_agent(), max(1, min(limit, 50)))}
+
+    @root.tool(name="strgz_undo")
+    async def undo(action_id: int) -> dict:
+        """Take back one of your own actions by its id from strgz_my_actions.
+
+        The undo is verified by re-reading the app. If a person changed the object after you, it is not
+        undone (status "conflict"): leave it and tell the user. You can't undo anyone else's actions."""
+        return await engine.undo_own(calling_agent(), action_id)
+
+
 def build_world(cfg: Settings) -> World:
     bus = Bus()
     journal = Journal(cfg.path(cfg.strgz_db), bus)
@@ -61,6 +81,7 @@ def build_world(cfg: Settings) -> World:
     engine = Engine(journal, registry, cfg.strgz_hold_seconds, cfg.strgz_confirm_timeout)
     root = FastMCP("strgz", instructions=INSTRUCTIONS, middleware=[UndoMiddleware(engine)])
     engine.mcp = root
+    add_self_undo_tools(root, engine)
     use_cli = not cfg.xai_api_key and cfg.strgz_use_grok_cli and agent.grok_cli_available()
     if cfg.xai_api_key:
         engine.inferrer = Inferrer(grok_brain(cfg.xai_api_key, cfg.xai_base_url, cfg.xai_model), engine.call)

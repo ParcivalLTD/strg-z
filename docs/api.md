@@ -3,6 +3,15 @@
 Backend: FastAPI on `http://localhost:8000`. The Vite dev server proxies `/api` there.
 MCP endpoint for agents: `http://localhost:8000/mcp` (Streamable HTTP; public via the tunnel).
 
+## Tools the proxy adds for agents
+
+Besides the mounted app tools, `/mcp` offers two tools of its own. Neither is logged as an action.
+
+| tool | args | returns |
+|---|---|---|
+| `strgz_my_actions` | `limit` (default 20, max 50) | `{ "actions": [{ "id", "title", "service", "tool", "args", "status", "can_undo" }] }`: the calling agent's own rows, newest first. The agent is identified by the `X-Agent` header |
+| `strgz_undo` | `action_id` | the Action after undo, plus `message`. Same conflict check and re-read as `/api/rewind`. Undoes only that row, and only if the calling agent made it (else a tool error). A verified undo gets the note "… caught its own mistake and undid this" |
+
 ## Action
 
 One row in the append-only journal. The UI upserts by `id`.

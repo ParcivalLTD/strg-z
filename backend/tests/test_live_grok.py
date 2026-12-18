@@ -1,4 +1,4 @@
-"""All six task cards against real Grok, then one rewind of everything. Skipped without XAI_API_KEY.
+"""Every task card against real Grok, then one rewind of everything. Skipped without XAI_API_KEY.
 
     uv run pytest -q tests/test_live_grok.py -s
 """

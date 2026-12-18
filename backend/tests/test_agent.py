@@ -65,9 +65,9 @@ def world(tmp_path):
     return build_world(cfg_for(tmp_path))
 
 
-def test_six_cards_one_multi_step():
+def test_seven_cards_one_multi_step():
     cards = agent.load_cards()
-    assert [c.n for c in cards] == [1, 2, 3, 4, 5, 6]
+    assert [c.n for c in cards] == [1, 2, 3, 4, 5, 6, 7]
     assert all(c.title and len(c.prompt) > 20 for c in cards)
     offsite = agent.card(4).prompt
     assert all(w in offsite for w in ("calendar", "#team", "charge", "email"))
@@ -164,7 +164,7 @@ def test_api_runs_a_card_and_lists_cards(tmp_path):
 
         app.state.world.llm = ScriptedGrok([("demo_post_message", {"channel": "#team", "text": "hi"})], "Posted.")
         cards = http.get("/api/agent/cards").json()
-        assert len(cards["cards"]) == 6 and cards["ready"] is True
+        assert len(cards["cards"]) == 7 and cards["ready"] is True
 
         r = http.post("/api/agent/run", json={"card": 2, "wait": True}).json()
         assert r["state"] == "finished" and r["reply"] == "Posted." and r["steps"][0]["ok"]
