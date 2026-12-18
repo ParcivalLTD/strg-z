@@ -41,14 +41,17 @@ One message as the bot: **green**. Undo deletes it.
 
 An authorised, not captured, payment: **green**. Undo cancels it and releases the hold on the card.
 
-## 4. Team offsite (multi-step)
+## 4. Acme launch (multi-step)
 
-> Organise the team offsite: put "Team offsite" in my calendar for next Friday at 10:00, post in #team that
-> the offsite is booked for next Friday at 10:00, charge Muster GmbH a 150 euro deposit for the venue, and
-> email anna@example.com the plan.
+> Prep Monday's launch for Acme GmbH: put "Acme Launch Kickoff" in my calendar for next Monday at 9:00 and
+> invite anna@example.com, post in #team that Acme GmbH goes live Monday at 9:00, charge Muster GmbH a
+> 250 euro deposit for the Acme launch, add a card "Acme Launch" on the project board, and email
+> anna@example.com that the contract is live.
 
-Four steps across four services in one card: calendar (green), chat (green), payment (green), email
-(held, green until the hold ends). Dragging the slider back undoes them newest first.
+Five steps across five services in one card ("Friday 17:00 — wrong client!"): calendar with guest (amber,
+ready for the judge's manual edit → conflict check), chat (green), payment auth (green), unknown project
+board (Grok-inferred undo), and email (held in Drafts, green until the hold ends). Dragging the slider back
+undoes them newest first.
 
 ## 5. Broken heating
 
