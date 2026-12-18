@@ -13,6 +13,7 @@ import argparse
 import asyncio
 import json
 import re
+import shutil
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -93,6 +94,36 @@ def connect(url: str, token: str = "", agent: str = AGENT) -> Client:
 
 def grok(cfg: Settings) -> AsyncOpenAI | None:
     return AsyncOpenAI(api_key=cfg.xai_api_key, base_url=cfg.xai_base_url) if cfg.xai_api_key else None
+
+
+def grok_cli_available() -> bool:
+    return shutil.which("grok") is not None
+
+
+async def run_task_cli(text: str, *, max_steps: int = MAX_STEPS, cwd: Path = ROOT,
+                       timeout: float = 120.0) -> Run:
+    """Run a task card via the signed-in Grok Build CLI talking to Strg+Z over .grok/config.toml MCP."""
+    exe = shutil.which("grok")
+    if not exe:
+        raise RuntimeError("grok CLI not found on PATH")
+    now = datetime.now(ZONE).strftime("%A %d %B %Y, %H:%M (Vienna)")
+    proc = await asyncio.create_subprocess_exec(
+        exe, "-p", text,
+        "--system-prompt", SYSTEM.format(now=now),
+        "--always-approve", "--no-memory", "--disable-web-search",
+        "--tools", "", "--max-turns", str(max_steps), "--output-format", "json",
+        cwd=str(cwd), stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+    )
+    try:
+        stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=timeout)
+    except TimeoutError as e:
+        proc.kill()
+        raise RuntimeError(f"Grok CLI timed out after {timeout}s") from e
+    if proc.returncode != 0:
+        raise RuntimeError(f"Grok CLI exited {proc.returncode}: {stderr.decode(errors='replace')[:300]}")
+    envelope = json.loads(stdout.decode(errors="replace") or "{}")
+    reply = str(envelope.get("result") or envelope.get("text") or "").strip()
+    return Run(text=text, steps=[], reply=reply)
 
 
 def _function(tool) -> dict:
@@ -178,11 +209,18 @@ async def _main(argv: list[str]) -> int:
     if not jobs:
         p.error("give a task, --card N, --all or --list")
     llm = grok(cfg)
-    if llm is None:
-        print("XAI_API_KEY is not set in .env", file=sys.stderr)
+    use_cli = llm is None and cfg.strgz_use_grok_cli and grok_cli_available()
+    if llm is None and not use_cli:
+        print("XAI_API_KEY is not set in .env (or set STRGZ_USE_GROK_CLI=1)", file=sys.stderr)
         return 2
 
     failed = 0
+    if use_cli:
+        for label, text in jobs:
+            print(f"\n▶ {label} (via grok CLI)\n  {text}")
+            run = await run_task_cli(text)
+            print(f"  ✓ Grok: {run.reply}")
+        return 0
     async with connect(a.url, cfg.strgz_connector_token) as client:
         for label, text in jobs:
             print(f"\n▶ {label}\n  {text}")

@@ -21,7 +21,7 @@ from .config import Settings
 from .config import settings as default_settings
 from .effects import Registry
 from .engine import Engine, UndoMiddleware, current_agent
-from .infer import Inferrer, grok_brain
+from .infer import Inferrer, grok_brain, grok_cli_brain
 from .journal import Bus, Journal, now_iso, public
 
 # Real wrappers are added here as they land; each is skipped until its credentials are in .env.
@@ -43,6 +43,7 @@ class World:
     mounted: list[str]
     llm: Any = None  # OpenAI-compatible client for the agent loop; None without XAI_API_KEY
     model: str = ""
+    cli_agent: bool = False  # True when running via local `grok` Build CLI without XAI_API_KEY
 
 
 def build_world(cfg: Settings) -> World:
@@ -52,8 +53,11 @@ def build_world(cfg: Settings) -> World:
     engine = Engine(journal, registry, cfg.strgz_hold_seconds, cfg.strgz_confirm_timeout)
     root = FastMCP("strgz", instructions=INSTRUCTIONS, middleware=[UndoMiddleware(engine)])
     engine.mcp = root
+    use_cli = not cfg.xai_api_key and cfg.strgz_use_grok_cli and agent.grok_cli_available()
     if cfg.xai_api_key:
         engine.inferrer = Inferrer(grok_brain(cfg.xai_api_key, cfg.xai_base_url, cfg.xai_model), engine.call)
+    elif use_cli:
+        engine.inferrer = Inferrer(grok_cli_brain(), engine.call)
     mounted = []
     names = (["demo"] if cfg.strgz_demo else []) + SERVICES
     for name in names:
@@ -74,7 +78,7 @@ def build_world(cfg: Settings) -> World:
 
         root.mount(board.mcp, namespace="board")
         mounted.append("board")
-    return World(root, engine, journal, bus, mounted, agent.grok(cfg), cfg.xai_model)
+    return World(root, engine, journal, bus, mounted, agent.grok(cfg), cfg.xai_model, cli_agent=use_cli)
 
 
 class BearerGuard:
@@ -175,8 +179,11 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
         w.bus.publish("agent", {"run": run_id, "state": "started", "card": n, "text": text})
         token = current_agent.set(agent.AGENT)
         try:
-            async with Client(w.mcp) as client:
-                run = await agent.run_task(text, client, w.llm, w.model, on_step=on_step)
+            if w.llm is not None:
+                async with Client(w.mcp) as client:
+                    run = await agent.run_task(text, client, w.llm, w.model, on_step=on_step)
+            else:
+                run = await agent.run_task_cli(text)
         except Exception as e:
             w.bus.publish("agent", {"run": run_id, "state": "failed", "card": n, "error": str(e)})
             raise
@@ -187,12 +194,12 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
 
     @app.get("/api/agent/cards")
     def agent_cards():
-        return {"cards": [asdict(c) for c in agent.load_cards()], "ready": w.llm is not None}
+        return {"cards": [asdict(c) for c in agent.load_cards()], "ready": w.llm is not None or w.cli_agent}
 
     @app.post("/api/agent/run")
     async def agent_run(body: AgentBody):
-        if w.llm is None:
-            raise HTTPException(503, "XAI_API_KEY is not set")
+        if w.llm is None and not w.cli_agent:
+            raise HTTPException(503, "XAI_API_KEY is not set (or set STRGZ_USE_GROK_CLI=1)")
         if body.card is not None:
             try:
                 text = agent.card(body.card).prompt
