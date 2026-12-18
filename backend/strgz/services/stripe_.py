@@ -61,7 +61,7 @@ async def charge(amount_eur: float, customer: str, description: str = "") -> dic
         "capture_method": "manual",
         "confirm": True,
         "payment_method": settings.stripe_payment_method,
-        "payment_method_types": ["card"],
+        "automatic_payment_methods": {"enabled": True, "allow_redirects": "never"},
         "description": description or f"Charge for {customer}",
         "metadata": {"customer_name": customer, "via": "strgz"},
     }
