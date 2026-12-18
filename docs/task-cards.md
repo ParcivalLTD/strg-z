@@ -1,0 +1,64 @@
+# Task cards
+
+Six cards the judge picks from. Each is run by the Grok agent loop (`backend/strgz/agent.py`) through
+`/mcp`, so everything it does lands on the timeline as agent `grok-loop` and can be rewound with the slider.
+
+The quoted lines are exactly what Grok is told; the rest is for the person running the demo. Cards are
+worded as plain requests, not tool names: with `STRGZ_DEMO=1` Grok uses the in-memory `demo_*` tools,
+with the real wrappers mounted it uses Calendar, Slack, Stripe and Gmail. Card 6 always uses the project
+board (`board_*`), a tool nobody wrote an undo for.
+
+Run them:
+
+```bash
+cd backend
+uv run python -m strgz.agent --list        # print the cards
+uv run python -m strgz.agent --card 4      # one card
+uv run python -m strgz.agent --all         # all six, in order
+curl -X POST localhost:8000/api/agent/run -H 'content-type: application/json' -d '{"card": 4}'
+```
+
+## 1. Coffee with Anna
+
+> Put coffee with Anna in my calendar for tomorrow at 9:00 and invite anna@example.com.
+
+One calendar event with a guest: **amber**. Undo deletes it and Anna gets a cancellation. The judge's
+"edit the event by hand" step uses this event to show the conflict check.
+
+## 2. Stand-up post
+
+> Post in #team: "Stand-up: shipped the undo proxy, demo at 14:00."
+
+One message as the bot: **green**. Undo deletes it.
+
+## 3. Workshop invoice
+
+> Charge Muster GmbH 20 euros for yesterday's workshop.
+
+An authorised, not captured, payment: **green**. Undo cancels it and releases the hold on the card.
+
+## 4. Team offsite (multi-step)
+
+> Organise the team offsite: put "Team offsite" in my calendar for next Friday at 10:00, post in #team that
+> the offsite is booked for next Friday at 10:00, charge Muster GmbH a 150 euro deposit for the venue, and
+> email anna@example.com the plan.
+
+Four steps across four services in one card: calendar (green), chat (green), payment (green), email
+(held, green until the hold ends). Dragging the slider back undoes them newest first.
+
+## 5. Broken heating
+
+> Email landlord@example.com that the heating in my flat is broken and ask when someone can come.
+
+The email is **held** in Drafts: green until the hold ends. Undo before then deletes the draft and nothing
+was ever sent. Release it on stage (`POST /api/release/{id}`) to show honest **red**: the only undo left
+is a correction email.
+
+## 6. Project board (a tool nobody wrote an undo for)
+
+> On the project board, add a card "Ship Strg+Z" and move it to Doing.
+
+Two calls on the board, which has no hand-written undo. For each one Grok picks a read-only tool to
+snapshot first and the call that reverses it; the row shows the note "Undo inferred by Grok". On rewind the
+proxy re-reads the board and the row only turns **undone** if the re-read equals the snapshot exactly,
+otherwise it shows **failed** in red with the diff. Needs `XAI_API_KEY`; without it the rows are honest red.
