@@ -42,6 +42,7 @@ import {
   calEventBox,
   fmtHold,
 } from './mocks'
+import { DUR, at as vat, lineEnd } from './timeline'
 
 type P = { dur: number }
 
@@ -106,9 +107,10 @@ const Tile: React.FC<{
 
 export const Hook: React.FC<P> = ({ dur }) => {
   const { t, fps } = useTime()
-  const press = iv(t, 0.42, 0.5, 0, 1, easeIn) * iv(t, 0.5, 0.8, 1, 0)
+  const P = vat('01-hook', 'undo', 0.5)
+  const press = iv(t, P - 0.08, P, 0, 1, easeIn) * iv(t, P, P + 0.3, 1, 0)
   const push = 1.06 + 0.1 * iv(t, 0, dur, 0, 1, easeInOut)
-  const s = sp(t, 0.85, fps, { damping: 20, stiffness: 140 })
+  const s = sp(t, vat('01-hook', 'button', 0.85, 0, 'end') + 0.15, fps, { damping: 20, stiffness: 140 })
   return (
     <Shot dur={dur} exit="flash" bg="#000">
       <AbsoluteFill style={{ transform: `scale(${push * (1 - 0.035 * press)}) translateY(${8 * press}px)` }}>
@@ -120,8 +122,8 @@ export const Hook: React.FC<P> = ({ dur }) => {
           Strg+Z <span style={{ color: 'rgba(255,255,255,0.55)', fontWeight: 400 }}>für die Welt</span>
         </div>
       </AbsoluteFill>
-      <Sfx at={0.44} name="click" volume={0.7} />
-      <Sfx at={0.48} name="sub-hit" volume={0.75} />
+      <Sfx at={P - 0.07} name="el-key" volume={0.9} />
+      <Sfx at={P - 0.02} name="sub-hit" volume={0.55} />
     </Shot>
   )
 }
@@ -150,8 +152,9 @@ export const Prompt: React.FC<P> = ({ dur }) => {
   const n = Math.max(0, Math.floor((t - start) * cps))
   const done = start + PROMPT_LEN / cps
   const enter = sp(t, 0, fps, { damping: 20, stiffness: 160 })
-  const collapse = iv(t, 2.6, 2.9, 0, 1, easeIn)
-  const pillIn = sp(t, 2.75, fps, { damping: 13, stiffness: 220 })
+  const pillAt = vat('02-prompt', 'one', 2.75)
+  const collapse = iv(t, pillAt - 0.15, pillAt + 0.15, 0, 1, easeIn)
+  const pillIn = sp(t, pillAt, fps, { damping: 13, stiffness: 220 })
   const fly = iv(t, dur - 0.42, dur, 0, 1, easeIn)
   let used = 0
   return (
@@ -210,7 +213,7 @@ export const Prompt: React.FC<P> = ({ dur }) => {
           </div>
         </div>
       </AbsoluteFill>
-      {t >= 2.75 && (
+      {t >= pillAt && (
         <AbsoluteFill style={{ justifyContent: 'center', alignItems: 'center' }}>
           <div style={{ transform: `translateX(${fly * 1500}px) scale(${0.5 + 0.5 * pillIn})`, opacity: Math.min(1, pillIn * 1.5), filter: fly > 0 ? `blur(${fly * 30}px)` : undefined }}>
             <Pill tone="ink" size={46}>
@@ -219,16 +222,23 @@ export const Prompt: React.FC<P> = ({ dur }) => {
           </div>
         </AbsoluteFill>
       )}
-      <Sfx at={0.2} name="click" volume={0.35} />
-      <Sfx at={2.75} name="click" volume={0.6} />
-      <Sfx at={dur - 0.35} name="rewind-tick" volume={0.5} />
+      <Sfx at={0.2} name="el-typing" volume={0.3} />
+      <Sfx at={pillAt} name="el-pop" volume={0.7} />
+      <Sfx at={dur - 0.45} name="el-whoosh" volume={0.55} />
     </Shot>
   )
 }
 
 // ---------------- 3. five apps ----------------
 
-const LAND: Record<App, number> = { slack: 0.7, stripe: 1.65, gmail: 2.6, calendar: 3.55, board: 4.5 }
+const F3 = '03-five-apps'
+const LAND: Record<App, number> = {
+  slack: vat(F3, 'slack', 0.7),
+  stripe: vat(F3, 'card', 1.65),
+  gmail: vat(F3, 'email', 2.6),
+  calendar: vat(F3, 'kickoff', 3.55),
+  board: vat(F3, 'board', 4.5),
+}
 const HOLD_START_IN_3 = LAND.gmail // the email hold starts its 2:00 here
 
 export const FiveApps: React.FC<P> = ({ dur }) => {
@@ -285,7 +295,7 @@ export const FiveApps: React.FC<P> = ({ dur }) => {
       <Note />
       {(Object.keys(LAND) as App[]).map((a) => (
         <React.Fragment key={a}>
-          <Sfx at={LAND[a]} name="click" volume={0.7} />
+          <Sfx at={LAND[a]} name="el-pop" volume={0.65} />
         </React.Fragment>
       ))}
       <Sfx at={LAND.board + 0.35} name="sub-hit" volume={0.35} />
@@ -297,7 +307,7 @@ export const FiveApps: React.FC<P> = ({ dur }) => {
 
 export const Held: React.FC<P> = ({ dur }) => {
   const { t, fps } = useTime()
-  const elapsed = 7.0 - HOLD_START_IN_3 + t // since the hold started
+  const elapsed = DUR['03-five-apps'] - HOLD_START_IN_3 + t // since the hold started
   const left = 120 - elapsed
   const rIn = sp(t, 0.12, fps, { damping: 17, stiffness: 150 })
   const line = iv(t, 0.05, 0.4, 0, 1, easeInOut)
@@ -314,7 +324,7 @@ export const Held: React.FC<P> = ({ dur }) => {
           </Fit>
         </div>
         <div style={{ position: 'absolute', left: 0, right: 0, top: H + 28, display: 'flex', justifyContent: 'center' }}>
-          <PopPill at={0.45} tone="ink" size={34}>
+          <PopPill at={vat('04-held', 'email', 0.45)} tone="ink" size={34}>
             <Icon name="clock" size={30} color="#fff" /> Held, not sent yet
           </PopPill>
         </div>
@@ -327,15 +337,16 @@ export const Held: React.FC<P> = ({ dur }) => {
           </Fit>
         </div>
         <div style={{ position: 'absolute', left: 0, right: 0, top: H + 28, display: 'flex', justifyContent: 'center' }}>
-          <PopPill at={0.8} tone="ink" size={34}>
+          <PopPill at={vat('04-held', 'charge', 0.8)} tone="ink" size={34}>
             <Icon name="card" size={30} color="#fff" /> Authorized, not charged
           </PopPill>
         </div>
       </div>
       <Note />
-      <Sfx at={0.45} name="click" volume={0.6} />
-      <Sfx at={0.8} name="click" volume={0.6} />
-      <Sfx at={dur - 0.3} name="rewind-tick" volume={0.4} />
+      <Sfx at={0} name="el-whoosh" volume={0.35} />
+      <Sfx at={vat('04-held', 'email', 0.45)} name="el-pop" volume={0.6} />
+      <Sfx at={vat('04-held', 'charge', 0.8)} name="el-pop" volume={0.6} />
+      <Sfx at={dur - 0.3} name="el-whoosh" volume={0.35} />
     </Shot>
   )
 }
@@ -442,10 +453,11 @@ export const Person: React.FC<P> = ({ dur }) => {
 
 export const Wrong: React.FC<P> = ({ dur }) => {
   const { t, fps } = useTime()
-  const w1 = sp(t, 0.0, fps, { damping: 14, stiffness: 260 })
-  const w2 = sp(t, 0.13, fps, { damping: 14, stiffness: 260 })
-  const l2 = sp(t, 0.8, fps, { damping: 20, stiffness: 170 })
-  const strike = iv(t, 1.15, 1.45, 0, 1, easeInOut)
+  const S = vat('06-wrong-client', 'wrong', 0)
+  const w1 = sp(t, S, fps, { damping: 14, stiffness: 260 })
+  const w2 = sp(t, S + 0.13, fps, { damping: 14, stiffness: 260 })
+  const l2 = sp(t, S + 0.75, fps, { damping: 20, stiffness: 170 })
+  const strike = iv(t, S + 1.05, S + 1.35, 0, 1, easeInOut)
   const word = (s: number, txt: string) => (
     <span style={{ display: 'inline-block', transform: `scale(${1.4 - 0.4 * s})`, opacity: Math.min(1, s * 2) }}>{txt}</span>
   )
@@ -465,8 +477,9 @@ export const Wrong: React.FC<P> = ({ dur }) => {
           . Take it back.
         </div>
       </AbsoluteFill>
-      <Sfx at={0} name="sub-hit" volume={0.85} />
-      <Sfx at={1.15} name="rewind-tick" volume={0.5} />
+      <Sfx at={S - 0.02} name="el-impact" volume={0.8} />
+      <Sfx at={S} name="sub-hit" volume={0.6} />
+      <Sfx at={S + 1.05} name="rewind-tick" volume={0.5} />
     </Shot>
   )
 }
@@ -475,11 +488,11 @@ export const Wrong: React.FC<P> = ({ dur }) => {
 
 const ORDER: App[] = ['board', 'calendar', 'gmail', 'stripe', 'slack']
 const BEAT0 = 0.75
-const BEAT = 1.72
+const BEAT = Math.max(1.72, (DUR['07-rewind'] - BEAT0 - 2.4) / 5)
 const beatAt = (i: number) => BEAT0 + i * BEAT
 const ZOOM = 1.7
 // Hold time already used when the rewind starts: scenes 3 (rest), 4, 5, 6.
-export const HOLD_USED_AT_REWIND = 7.0 - HOLD_START_IN_3 + 4.2 + 4.2 + 2.4
+export const HOLD_USED_AT_REWIND = DUR['03-five-apps'] - HOLD_START_IN_3 + DUR['04-held'] + DUR['05-person'] + DUR['06-wrong-client']
 
 export const Rewind: React.FC<P> = ({ dur }) => {
   const { t } = useTime()
@@ -576,10 +589,10 @@ export const Rewind: React.FC<P> = ({ dur }) => {
       <Note />
       {ORDER.map((a, i) => (
         <React.Fragment key={a}>
-          <Sfx at={rs(i)} name="rewind-tick" volume={0.55} />
+          <Sfx at={rs(i) - 0.05} name="el-rewind" volume={0.45} />
           <Sfx at={rs(i) + 0.13} name="rewind-tick" volume={0.45} />
           {a !== 'calendar' && <Sfx at={rs(i) + 0.26} name="rewind-tick" volume={0.4} />}
-          {a === 'calendar' ? <Sfx at={calStop} name="conflict-stop" volume={0.7} /> : <Sfx at={stampAt(i)} name="verify-chime" volume={0.55} />}
+          {a === 'calendar' ? <Sfx at={calStop} name="el-alert" volume={0.7} /> : <Sfx at={stampAt(i)} name="el-confirm" volume={0.6} />}
         </React.Fragment>
       ))}
     </Shot>
@@ -590,15 +603,16 @@ export const Rewind: React.FC<P> = ({ dur }) => {
 
 export const Conflict: React.FC<P> = ({ dur }) => {
   const { t, fps } = useTime()
-  const dIn = sp(t, 0.12, fps, { damping: 17, stiffness: 200 })
-  const click = 2.05
+  const dialogAt = vat('08-conflict', 'invite', 0.12, 0, 'end') + 0.1
+  const dIn = sp(t, dialogAt, fps, { damping: 17, stiffness: 200 })
+  const click = vat('08-conflict', 'their', 2.17, 1) - 0.12
   const dOut = iv(t, click + 0.15, click + 0.4, 0, 1, easeIn)
   const cur = cursorAt(
     t,
     [
       [0, 1560, 1010],
-      [0.7, 1560, 1010],
-      [1.75, 1236, 786],
+      [click - 1.4, 1560, 1010],
+      [click - 0.3, 1236, 786],
       [dur, 1236, 786],
     ],
     [click],
@@ -669,7 +683,7 @@ export const Conflict: React.FC<P> = ({ dur }) => {
                 fontSize: 23,
                 fontWeight: 500,
                 transform: `scale(${1 - 0.05 * btnPress})`,
-                boxShadow: t > 1.5 ? `0 0 0 ${4 * iv(t, 1.5, 1.75)}px rgba(10,10,10,0.18)` : undefined,
+                boxShadow: t > click - 0.55 ? `0 0 0 ${4 * iv(t, click - 0.55, click - 0.3)}px rgba(10,10,10,0.18)` : undefined,
               }}
             >
               Keep their change
@@ -684,28 +698,31 @@ export const Conflict: React.FC<P> = ({ dur }) => {
         <PopPill at={click + 0.3} tone="green" size={50} from="scale">
           <Icon name="check" size={46} stroke={3} /> Their edit stays
         </PopPill>
-        <PopPill at={click + 1.05} tone="white" size={32}>
+        <PopPill at={vat('08-conflict', 'rest', click + 1.05)} tone="white" size={32}>
           The rest is redone for Apex GmbH
         </PopPill>
       </AbsoluteFill>
       {dOut < 1 && <Cursor x={cur.x} y={cur.y} press={cur.press} size={46} />}
       <Note />
-      <Sfx at={0.12} name="conflict-stop" volume={0.6} />
+      <Sfx at={dialogAt} name="conflict-stop" volume={0.55} />
       <Sfx at={click} name="click" volume={0.8} />
-      <Sfx at={click + 0.3} name="verify-chime" volume={0.6} />
+      <Sfx at={click + 0.3} name="el-confirm" volume={0.6} />
+      <Sfx at={dur - 0.35} name="el-whoosh" volume={0.5} />
     </Shot>
   )
 }
 
 // ---------------- 9. inferred undo ----------------
 
+const F9 = '09-inferred'
 const LOG: { at: number; verb: string; text: string; tone?: 'muted' | 'green' }[] = [
-  { at: 0.45, verb: 'read', text: 'board → “Acme Launch” is there' },
-  { at: 0.95, verb: 'undo', text: 'none written for this tool', tone: 'muted' },
-  { at: 1.45, verb: 'infer', text: 'reverse of “add card”: remove it' },
-  { at: 2.0, verb: 'run', text: 'remove “Acme Launch”' },
-  { at: 2.6, verb: 're-read', text: 'board → diff 0', tone: 'green' },
+  { at: vat(F9, 'no', 0.45), verb: 'undo', text: 'none written for this tool', tone: 'muted' },
+  { at: vat(F9, 'reads', 0.95), verb: 'read', text: 'board → “Acme Launch” is there' },
+  { at: vat(F9, 'works', 1.45), verb: 'infer', text: 'reverse of “add card”: remove it' },
+  { at: vat(F9, 'reverse', 1.9, 0, 'end') + 0.1, verb: 'run', text: 'remove “Acme Launch”' },
+  { at: vat(F9, 're-read', 2.6), verb: 're-read', text: 'board → diff 0', tone: 'green' },
 ]
+const PROVES = vat(F9, 'proves', 3.05)
 
 export const Inferred: React.FC<P> = ({ dur }) => {
   const { t, fps } = useTime()
@@ -719,7 +736,7 @@ export const Inferred: React.FC<P> = ({ dur }) => {
       </div>
       <div style={{ position: 'absolute', left: 110, top: 196, width: W, height: H, borderRadius: 22, overflow: 'hidden', border: `1.5px solid ${C.line}`, boxShadow: '0 24px 60px rgba(0,0,0,0.10)' }}>
         <Fit w={W} h={H} nw={650} nh={705}>
-          <BoardMock outP={iv(t, 2.05, 2.5, 0, 1, easeInOut)} dashed={iv(t, 0.95, 1.2) * iv(t, 2.0, 2.2, 1, 0)} />
+          <BoardMock outP={iv(t, LOG[3].at + 0.05, LOG[3].at + 0.5, 0, 1, easeInOut)} dashed={iv(t, LOG[0].at, LOG[0].at + 0.25) * iv(t, LOG[3].at, LOG[3].at + 0.2, 1, 0)} />
         </Fit>
       </div>
       <div style={{ position: 'absolute', left: 900, top: 232, width: 910, borderRadius: 28, background: C.soft, padding: '40px 44px', fontFamily: MONO, fontSize: 30, lineHeight: 1.0 }}>
@@ -737,15 +754,14 @@ export const Inferred: React.FC<P> = ({ dur }) => {
         })}
       </div>
       <div style={{ position: 'absolute', left: 900, top: 712, width: 910, display: 'flex', justifyContent: 'center' }}>
-        <Stamp at={3.05} text="inferred undo, proven by a re-read" size={30} />
+        <Stamp at={PROVES} text="inferred undo, proven by a re-read" size={30} />
       </div>
       <Note />
       {LOG.map((l, i) => (
         <Sfx key={i} at={l.at} name="click" volume={0.35} />
       ))}
-      <Sfx at={2.05} name="rewind-tick" volume={0.5} />
-      <Sfx at={2.2} name="rewind-tick" volume={0.45} />
-      <Sfx at={3.05} name="verify-chime" volume={0.6} />
+      <Sfx at={LOG[3].at} name="el-rewind" volume={0.45} />
+      <Sfx at={PROVES} name="el-confirm" volume={0.6} />
     </Shot>
   )
 }
@@ -755,12 +771,15 @@ export const Inferred: React.FC<P> = ({ dur }) => {
 export const HonestRed: React.FC<P> = ({ dur }) => {
   const { t, fps } = useTime()
   const head = sp(t, 0.05, fps, { damping: 20, stiffness: 170 })
-  const sentAt = 0.95
-  const tryAt = 1.25
-  const redAt = 1.6
+  const F10 = '10-honest-red'
+  const sentAt = vat(F10, 'left', 0.95)
+  const redAt = vat(F10, 'red', 1.6)
+  const tryAt = Math.min(sentAt + 0.3, redAt - 0.35)
+  const row2At = vat(F10, 'sends', 2.25) - 0.1
+  const okAt = vat(F10, 'correction', 2.55)
   const left = Math.max(0, 3 - (t / sentAt) * 3)
   const red = iv(t, redAt, redAt + 0.15)
-  const row2 = sp(t, 2.25, fps, { damping: 17, stiffness: 180 })
+  const row2 = sp(t, row2At, fps, { damping: 17, stiffness: 180 })
   const shake = t > redAt && t < redAt + 0.3 ? Math.sin((t - redAt) * 70) * 10 * (1 - (t - redAt) / 0.3) : 0
   const hy = lerp(-110, 36, iv(t, tryAt, redAt, 0, 1, easeInOut))
   const row = (icon: IconName, title: string, time: string, pill: React.ReactNode, bg = '#fff', border = C.line) => (
@@ -800,13 +819,13 @@ export const HonestRed: React.FC<P> = ({ dur }) => {
           </div>
         )}
       </div>
-      {t >= 2.25 && (
+      {t >= row2At && (
         <div style={{ position: 'absolute', left: 260, top: 570, opacity: row2, transform: `translateY(${(1 - row2) * -40}px)` }}>
           {row(
             'send',
             'Sent a correction to client@example.com',
             '16:42',
-            t > 2.55 ? (
+            t > okAt ? (
               <Pill tone="green" size={26}>
                 <Icon name="check" size={24} stroke={3} /> Correction sent
               </Pill>
@@ -819,14 +838,15 @@ export const HonestRed: React.FC<P> = ({ dur }) => {
         </div>
       )}
       <div style={{ position: 'absolute', left: 0, right: 0, bottom: 120, display: 'flex', justifyContent: 'center' }}>
-        <PopPill at={2.95} tone="ink" size={34}>
+        <PopPill at={redAt + 0.35} tone="ink" size={34}>
           Honest red, never a fake green
         </PopPill>
       </div>
       <Note text="example" />
-      <Sfx at={sentAt} name="click" volume={0.5} />
+      <Sfx at={0} name="el-whoosh" volume={0.45} />
+      <Sfx at={sentAt} name="el-pop" volume={0.5} />
       <Sfx at={redAt} name="conflict-stop" volume={0.65} />
-      <Sfx at={2.55} name="verify-chime" volume={0.5} />
+      <Sfx at={okAt} name="el-confirm" volume={0.55} />
     </Shot>
   )
 }
@@ -855,7 +875,10 @@ export const How: React.FC<P> = ({ dur }) => {
   const B = [850, 600]
   const appX = 1340
   const ys = APPS.map((_, i) => 360 + i * 120)
-  const draw = iv(t, 0.25, 0.8, 0, 1, easeInOut)
+  const F11 = '11-how'
+  const mcpAt = vat(F11, 'mcp', 0.3)
+  const chipAt = [vat(F11, 'logs', 1.0), vat(F11, 'holds', 1.22), vat(F11, 'undoes', 1.44), vat(F11, 're-reads', 1.66)]
+  const draw = iv(t, mcpAt + 0.1, mcpAt + 0.7, 0, 1, easeInOut)
   const title = sp(t, 0.05, fps, { damping: 20, stiffness: 170 })
   const curves = ys.map((y) => [[B[0] + 150, B[1]], [B[0] + 330, B[1]], [appX - 200, y], [appX - 10, y]])
   const chips = ['log', 'hold', 'undo', 're-read']
@@ -870,20 +893,20 @@ export const How: React.FC<P> = ({ dur }) => {
           const d = `M${c[0][0]},${c[0][1]} C${c[1][0]},${c[1][1]} ${c[2][0]},${c[2][1]} ${c[3][0]},${c[3][1]}`
           return <path key={i} d={d} stroke={C.faint} strokeWidth={2.5} fill="none" pathLength={1} strokeDasharray={1} strokeDashoffset={1 - draw} />
         })}
-        {t > 0.85 &&
+        {t > mcpAt + 0.7 &&
           [0, 1, 2].map((k) => {
-            const u = ((t - 0.85) * 1.6 + k / 3) % 1
+            const u = ((t - mcpAt - 0.7) * 1.6 + k / 3) % 1
             return <circle key={k} cx={lerp(A[0] + 110, B[0] - 160, u)} cy={A[1]} r={9} fill={C.ink} />
           })}
-        {t > 1.1 &&
+        {t > mcpAt + 0.9 &&
           curves.map((c, i) => {
-            const u = ((t - 1.1) * 1.3 + i * 0.17) % 1
+            const u = ((t - mcpAt - 0.9) * 1.3 + i * 0.17) % 1
             const fwd = bez(c[0], c[1], c[2], c[3], u)
             const back = bez(c[0], c[1], c[2], c[3], 1 - ((u + 0.5) % 1))
             return (
               <React.Fragment key={i}>
                 <circle cx={fwd[0]} cy={fwd[1]} r={8} fill={C.ink} />
-                {t > 1.9 && <circle cx={back[0]} cy={back[1]} r={8} fill={C.green} />}
+                {t > chipAt[3] && <circle cx={back[0]} cy={back[1]} r={8} fill={C.green} />}
               </React.Fragment>
             )
           })}
@@ -894,29 +917,30 @@ export const How: React.FC<P> = ({ dur }) => {
         </PopPill>
       </div>
       <div style={{ position: 'absolute', left: B[0] - 160, top: B[1] - 50 }}>
-        <PopPill at={0.3} tone="ink" size={40} from="scale">
+        <PopPill at={mcpAt} tone="ink" size={40} from="scale">
           <Logo size={44} /> Strg+Z <span style={{ fontFamily: MONO, fontSize: 32, opacity: 0.7 }}>/mcp</span>
         </PopPill>
       </div>
       <div style={{ position: 'absolute', left: B[0] - 175, top: B[1] + 80, display: 'flex', gap: 12 }}>
         {chips.map((c, i) => (
-          <PopPill key={c} at={1.0 + i * 0.22} tone={c === 're-read' ? 'green' : 'soft'} size={24} mono>
+          <PopPill key={c} at={chipAt[i]} tone={c === 're-read' ? 'green' : 'soft'} size={24} mono>
             {c}
           </PopPill>
         ))}
       </div>
       {APPS.map((a, i) => (
         <div key={a.name} style={{ position: 'absolute', left: appX, top: ys[i] - 32 }}>
-          <PopPill at={0.5 + i * 0.07} tone="white" size={30} from="scale">
+          <PopPill at={mcpAt + 0.4 + i * 0.07} tone="white" size={30} from="scale">
             <Icon name={a.icon} size={28} /> {a.name}
           </PopPill>
         </div>
       ))}
-      <Sfx at={0.3} name="click" volume={0.5} />
+      <Sfx at={mcpAt} name="el-pop" volume={0.55} />
       {chips.map((c, i) => (
-        <Sfx key={c} at={1.0 + i * 0.22} name="click" volume={0.35} />
+        <Sfx key={c} at={chipAt[i]} name="el-pop" volume={0.4} />
       ))}
-      <Sfx at={1.9} name="verify-chime" volume={0.4} />
+      <Sfx at={chipAt[3]} name="el-confirm" volume={0.45} />
+      <Sfx at={dur - 0.35} name="el-whoosh" volume={0.5} />
     </Shot>
   )
 }
@@ -940,7 +964,7 @@ export const Build: React.FC<P> = ({ dur }) => {
   const title = sp(t, 0.05, fps, { damping: 20, stiffness: 170 })
   const speeds = [1.0, 0.86, 0.94, 0.8, 0.9, 0.84]
   const t0 = 0.35
-  const span = 2.7
+  const span = Math.max(2.7, dur - 1.5)
   let maxPr = 0
   const ticks: number[] = []
   const lanes = LANES.map((name, i) => {
@@ -1003,10 +1027,13 @@ function easeInvApprox(y: number) {
 
 export const WhyNow: React.FC<P> = ({ dur }) => {
   const { t, fps } = useTime()
-  const a = Math.round(iv(t, 0.15, 1.1, 0, 99, easeInOut))
-  const b = Math.round(iv(t, 0.5, 1.2, 0, 6, easeInOut))
-  const l1 = sp(t, 0.6, fps, { damping: 20, stiffness: 170 })
-  const l2 = sp(t, 0.9, fps, { damping: 20, stiffness: 170 })
+  const n99 = vat('13-why-now', 'ninety-nine', 1.0)
+  const n6 = vat('13-why-now', 'six', 1.2)
+  const a = Math.round(iv(t, n99 - 0.6, n99 + 0.35, 0, 99, easeInOut))
+  const b = Math.round(iv(t, n6 - 0.3, n6 + 0.3, 0, 6, easeInOut))
+  const l1 = sp(t, n99 + 0.5, fps, { damping: 20, stiffness: 170 })
+  const l2 = sp(t, n6 + 0.5, fps, { damping: 20, stiffness: 170 })
+  const col2 = iv(t, n6 - 0.3, n6 - 0.1)
   const big: React.CSSProperties = { fontFamily: SANS, fontSize: 260, fontWeight: 500, letterSpacing: '-0.06em', lineHeight: 1, color: C.ink, fontVariantNumeric: 'tabular-nums' }
   const lab: React.CSSProperties = { fontFamily: SANS, fontSize: 40, lineHeight: 1.22, color: C.muted, marginTop: 26, maxWidth: 620 }
   return (
@@ -1016,16 +1043,16 @@ export const WhyNow: React.FC<P> = ({ dur }) => {
         <div style={{ ...lab, opacity: l1 }}>had an agent incident or near miss in the past year</div>
       </div>
       <div style={{ position: 'absolute', left: 959, top: 250, width: 2, height: 520, background: C.line }} />
-      <div style={{ position: 'absolute', left: 1080, top: 260 }}>
+      <div style={{ position: 'absolute', left: 1080, top: 260, opacity: col2 }}>
         <div style={big}>{b}%</div>
         <div style={{ ...lab, opacity: l2, color: C.ink }}>can reliably catch and undo agent mistakes</div>
       </div>
       <div style={{ position: 'absolute', left: 0, right: 0, bottom: 90, textAlign: 'center', fontFamily: MONO, fontSize: 22, color: C.muted }}>
         EY survey of 1,754 senior leaders · reported by Fortune and Axios, Dec 2026
       </div>
-      <Sfx at={0.15} name="sub-hit" volume={0.4} />
-      <Sfx at={1.1} name="click" volume={0.5} />
-      <Sfx at={1.2} name="click" volume={0.5} />
+      <Sfx at={n99 + 0.35} name="el-pop" volume={0.55} />
+      <Sfx at={n6 + 0.3} name="el-pop" volume={0.55} />
+      <Sfx at={dur - 2.0} name="el-riser" volume={0.5} />
     </Shot>
   )
 }
@@ -1035,9 +1062,11 @@ export const WhyNow: React.FC<P> = ({ dur }) => {
 export const End: React.FC<P> = ({ dur }) => {
   const { t, fps } = useTime()
   const logo = sp(t, 0.1, fps, { damping: 14, stiffness: 200 })
-  const l1 = sp(t, 0.35, fps, { damping: 20, stiffness: 160 })
-  const l2 = sp(t, 0.95, fps, { damping: 18, stiffness: 160 })
-  const foot = iv(t, 2.3, 2.7)
+  const l1 = sp(t, vat('14-end', 'grok', 0.35), fps, { damping: 20, stiffness: 160 })
+  const l2at = vat('14-end', 'control', 0.95)
+  const l2 = sp(t, l2at, fps, { damping: 18, stiffness: 160 })
+  const pillAt = lineEnd('14-end', 1.6) + 0.05
+  const foot = iv(t, pillAt + 0.4, pillAt + 0.8)
   const out = iv(t, dur - 0.6, dur, 0, 1)
   return (
     <Shot dur={dur} enter="fade">
@@ -1050,7 +1079,7 @@ export const End: React.FC<P> = ({ dur }) => {
           Strg+Z rewinds the world.
         </div>
         <div style={{ marginTop: 54, height: 90 }}>
-          <PopPill at={1.75} tone="ink" size={42} from="scale">
+          <PopPill at={pillAt} tone="ink" size={42} from="scale">
             Undo you can prove.
           </PopPill>
         </div>
@@ -1058,8 +1087,9 @@ export const End: React.FC<P> = ({ dur }) => {
       <div style={{ position: 'absolute', left: 0, right: 0, bottom: 80, textAlign: 'center', fontFamily: MONO, fontSize: 28, color: C.ink, opacity: foot * (1 - out) }}>
         github.com/ParcivalLTD/strg-z
       </div>
-      <Sfx at={0.95} name="sub-hit" volume={0.6} />
-      <Sfx at={1.75} name="click" volume={0.6} />
+      <Sfx at={0} name="el-impact" volume={0.55} />
+      <Sfx at={l2at} name="sub-hit" volume={0.45} />
+      <Sfx at={pillAt} name="el-pop" volume={0.65} />
     </Shot>
   )
 }

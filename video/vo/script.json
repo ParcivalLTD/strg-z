@@ -1,0 +1,87 @@
+{
+  "voice": {
+    "id": "EXAVITQu4vr4xnSDxMaL",
+    "name": "Sarah",
+    "model": "eleven_multilingual_v2"
+  },
+  "settings": {
+    "stability": 0.42,
+    "similarity_boost": 0.8,
+    "style": 0.22,
+    "use_speaker_boost": true,
+    "speed": 1.04
+  },
+  "notes": "One line per scene. 'at' is seconds into the scene where the line starts. Scenes stretch to fit their line.",
+  "lines": [
+    {
+      "scene": "01-hook",
+      "at": 0.35,
+      "text": "Every app you use has an undo button. Your AI agent doesn't."
+    },
+    {
+      "scene": "02-prompt",
+      "at": 0.2,
+      "text": "Say you ask Grok to prep Monday's launch for a client. One sentence."
+    },
+    {
+      "scene": "03-five-apps",
+      "at": 0.3,
+      "text": "Seconds later, it has posted in Slack, put a deposit on a card, drafted an email, booked the kickoff, and added a card to the board. Five apps. And every step lands on one timeline in Control Z."
+    },
+    {
+      "scene": "04-held",
+      "at": 0.25,
+      "text": "Anything that can't come back is held first. The email waits before it sends. The charge is only authorized, never captured."
+    },
+    {
+      "scene": "05-person",
+      "at": 0.3,
+      "text": "Meanwhile, a teammate moves the meeting by hand."
+    },
+    {
+      "scene": "06-wrong-client",
+      "at": 0.15,
+      "text": "Then you notice: wrong client."
+    },
+    {
+      "scene": "07-rewind",
+      "at": 0.35,
+      "text": "So Grok takes back its own work, newest first. Each undo runs in the real app, and then Control Z reads that app again, to prove it's really gone. Only then does it turn green."
+    },
+    {
+      "scene": "08-conflict",
+      "at": 0.2,
+      "text": "Everything but the invite. A person changed it after Grok did, so instead of wiping out their edit, Control Z stops and asks. Their change stays, and the rest is redone for the right client."
+    },
+    {
+      "scene": "09-inferred",
+      "at": 0.25,
+      "text": "Some tools have no undo at all. Grok reads what it did, works out the reverse, and the re-read proves it worked."
+    },
+    {
+      "scene": "10-honest-red",
+      "at": 0.25,
+      "text": "And when something truly can't be taken back, like an email that already left, it says so, in red, and sends a correction."
+    },
+    {
+      "scene": "11-how",
+      "at": 0.25,
+      "text": "Under the hood, it's one MCP endpoint between your agent and your apps. It logs every call, holds the risky ones, undoes, and re-reads."
+    },
+    {
+      "scene": "12-grok-build",
+      "at": 0.25,
+      "text": "We built it with Grok Build: agents working in parallel, sixteen pull requests."
+    },
+    {
+      "scene": "13-why-now",
+      "at": 0.25,
+      "text": "In a new EY survey, ninety-nine percent of leaders had an agent incident or near miss this year. Only six percent can reliably undo one."
+    },
+    {
+      "scene": "14-end",
+      "at": 0.3,
+      "text": "Grok Build rewinds your code. Control Z rewinds the world."
+    }
+  ]
+}

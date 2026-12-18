@@ -56,12 +56,26 @@ export const typed = (text: string, t: number, start: number, cps: number) =>
 
 // ---------- sound ----------
 
-export type SfxName = 'click' | 'sub-hit' | 'rewind-tick' | 'conflict-stop' | 'verify-chime'
+export type SfxName =
+  | 'click'
+  | 'sub-hit'
+  | 'rewind-tick'
+  | 'conflict-stop'
+  | 'verify-chime'
+  | 'el-key'
+  | 'el-whoosh'
+  | 'el-pop'
+  | 'el-rewind'
+  | 'el-confirm'
+  | 'el-impact'
+  | 'el-alert'
+  | 'el-riser'
+  | 'el-typing'
 export const Sfx: React.FC<{ at: number; name: SfxName; volume?: number }> = ({ at, name, volume = 0.6 }) => {
   const { fps } = useVideoConfig()
   return (
-    <Sequence from={Math.round(at * fps)} durationInFrames={Math.round(1.6 * fps)} layout="none">
-      <Audio src={staticFile(`audio/sfx-${name}.wav`)} volume={volume} />
+    <Sequence from={Math.round(at * fps)} durationInFrames={Math.round(2.6 * fps)} layout="none">
+      <Audio src={staticFile(name.startsWith('el-') ? `audio/${name}.mp3` : `audio/sfx-${name}.wav`)} volume={volume} />
     </Sequence>
   )
 }
