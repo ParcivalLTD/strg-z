@@ -53,6 +53,7 @@ One row in the append-only journal. The UI upserts by `id`.
 | POST | `/api/reset` | | clears the journal, demo service and board; broadcasts `reset` |
 | GET  | `/api/agent/cards` | | `{ "cards": [{ "n", "title", "prompt" }], "ready": bool }` from `docs/task-cards.md`; `ready` is false without `XAI_API_KEY` |
 | POST | `/api/agent/run` | `{ "card": 4 }` or `{ "text": "..." }`, optional `"wait": true` | Grok runs the card (or text) through the proxy as agent `grok-loop`. Returns `{ "run", "card", "state": "started", "text" }` at once, or with `wait` the finished run `{ ..., "state": "finished", "steps": [{ "tool", "args", "ok", "result" }], "reply" }`. 503 without `XAI_API_KEY` |
+| GET  | `/api/board` | | `{ "columns": ["To do", "Doing", "Done"], "cards": [{ "card_id", "title", "column" }] }` live project board (unknown third-party tool). 404 if `STRGZ_BOARD=0` |
 
 ## Server-Sent Events: `GET /api/events`
 
@@ -62,6 +63,7 @@ One row in the append-only journal. The UI upserts by `id`.
 | `reset` | `{}` — clear the timeline |
 | `rewind` | `{ "state": "started" \| "finished", "to_id": 7 }` |
 | `agent` | `{ "run", "state": "started" \| "step" \| "finished" \| "failed", "card" }` plus `text` (started), `tool`, `ok` (step), `reply` (finished), `error` (failed) |
+| `board` | `{ "columns": [...], "cards": [...] }` — same shape as `GET /api/board`; pushed on every board mutation (create/move/archive/delete) including undos |
 | `hello` | `{ "now": iso }` sent on connect |
 
 ## Slider semantics

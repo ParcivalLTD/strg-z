@@ -77,6 +77,7 @@ def build_world(cfg: Settings) -> World:
         from .thirdparty import board
 
         root.mount(board.mcp, namespace="board")
+        board.on_change(lambda snap: bus.publish("board", snap))
         mounted.append("board")
     return World(root, engine, journal, bus, mounted, agent.grok(cfg), cfg.xai_model, cli_agent=use_cli)
 
@@ -216,6 +217,15 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
         if body.wait:
             return await task
         return {"run": run_id, "card": body.card, "state": "started", "text": text}
+
+    @app.get("/api/board")
+    def board_state():
+        """Live project board (unknown third-party tool) for the judge UI."""
+        if "board" not in w.mounted:
+            raise HTTPException(404, "board is off (STRGZ_BOARD=0)")
+        from .thirdparty import board
+
+        return board.snapshot()
 
     @app.post("/api/demo/act")
     async def demo_act(body: DemoBody):
