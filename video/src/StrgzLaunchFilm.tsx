@@ -5,6 +5,7 @@ import {
   Img,
   OffthreadVideo,
   Sequence,
+  getStaticFiles,
   interpolate,
   spring,
   staticFile,
@@ -14,394 +15,484 @@ import {
 import storyboard from '../storyboard.json'
 import './fonts.css'
 
-const COLORS = {
-  bg: '#0d0d0f',
-  surface: '#161618',
-  surface2: '#1c1c1f',
-  fg: '#ededed',
-  muted: 'rgba(237, 237, 237, 0.6)',
-  eyebrow: '#bdbdbd',
-  line: 'rgba(237, 237, 237, 0.14)',
-  green: '#00d294',
-  amber: '#fcbb00',
-  red: '#fb2c36',
+// Black on white, like the app. Semantic colours only for green / amber / red.
+const C = {
+  bg: '#ffffff',
+  ink: '#0a0a0a',
+  muted: 'rgba(10, 10, 10, 0.45)',
+  line: 'rgba(10, 10, 10, 0.12)',
+  soft: '#f4f4f5',
+  green: '#16a34a',
+  amber: '#d97706',
+  red: '#e5484d',
+}
+const SANS = "'Onest', ui-sans-serif, system-ui, sans-serif"
+const MONO = "'Geist Mono', ui-monospace, monospace"
+
+type Tone = 'neutral' | 'green' | 'amber' | 'red'
+type Segment = {
+  at: number
+  src: string
+  in?: number
+  rate?: number
+  label?: string
+  audio?: boolean
+  demo?: boolean
+  fallback?: string
+  fallbackIn?: number
+  fallbackDemo?: boolean
+  zoom?: { scale: number; x: number; y: number }
+  fit?: 'contain' | 'cover'
+  pos?: string
+}
+type Pill = { at: number; text: string; tone?: string }
+type Cue = { at: number; file: string; volume: number }
+type Scene = {
+  id: string
+  type: string
+  dur: number
+  segments?: Segment[]
+  left?: Segment[]
+  right?: Segment[]
+  pills?: Pill[]
+  sfx?: Cue[]
+  title?: { strong: string; muted?: string; at?: number; dark?: boolean }
+  eyebrow?: string
+  nodes?: string[]
+  stats?: { value: string; label: string }[]
+  source?: string
+  tagline?: string
+  footer?: string
+  backdrop?: { src: string; fallback?: string }
+  speedPill?: string
+  silence?: boolean
+  duck?: number
 }
 
-const FONT_SANS = "'Onest', ui-sans-serif, system-ui, sans-serif"
-const FONT_MONO = "'Geist Mono', ui-monospace, monospace"
+const SCENES = (storyboard.scenes as (Scene & { skip?: boolean })[]).filter((s) => !s.skip)
+export const STARTS = SCENES.reduce<number[]>((acc, s, i) => {
+  acc.push(i === 0 ? 0 : acc[i - 1] + SCENES[i - 1].dur)
+  return acc
+}, [])
+export const TOTAL_SEC = SCENES.reduce((t, s) => t + s.dur, 0)
 
-export const AVAILABLE_CLIPS: Record<string, boolean> = {
-  'clips/clip-1-chaos.mp4': true,
-  'clips/clip-2-human-edit.mp4': true,
-  'clips/clip-3-rewind.mp4': true,
-  'clips/clip-4-voice-red.mp4': true,
+const files = new Set(getStaticFiles().map((f) => f.name))
+const has = (p?: string) => !!p && files.has(p)
+const isVideo = (p: string) => /\.(mp4|webm|mov)$/i.test(p)
+
+/** What actually plays for a segment: its own file, else its fallback. */
+function resolve(seg: Segment) {
+  if (has(seg.src)) return { src: seg.src, inSec: seg.in ?? 0, demo: !!seg.demo }
+  if (seg.fallback && has(seg.fallback))
+    return { src: seg.fallback, inSec: seg.fallbackIn ?? 0, demo: !!seg.fallbackDemo }
+  return null
 }
 
-const GrainOverlay: React.FC = () => (
-  <AbsoluteFill
-    style={{
-      pointerEvents: 'none',
-      opacity: 0.035,
-      backgroundImage:
-        "url(\"data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E\")",
-      backgroundRepeat: 'repeat',
-      backgroundSize: '180px 180px',
-    }}
-  />
-)
+const toneColor = (t?: string) =>
+  t === 'green' ? C.green : t === 'amber' ? C.amber : t === 'red' ? C.red : C.ink
 
-const AsciiRule: React.FC = () => (
-  <div
+// ---------- small pieces ----------
+
+const Chip: React.FC<{ children: React.ReactNode; dark?: boolean; size?: number }> = ({
+  children,
+  dark,
+  size = 20,
+}) => (
+  <span
     style={{
-      fontFamily: FONT_MONO,
-      fontSize: 16,
-      letterSpacing: '0.28em',
-      color: 'rgba(237, 237, 237, 0.25)',
+      display: 'inline-flex',
+      alignItems: 'center',
+      gap: 10,
+      padding: `${size * 0.4}px ${size * 0.85}px`,
+      borderRadius: 9999,
+      fontFamily: SANS,
+      fontSize: size,
+      fontWeight: 500,
+      color: dark ? '#fff' : C.ink,
+      background: dark ? C.ink : '#fff',
+      border: dark ? 'none' : `1px solid ${C.line}`,
       whiteSpace: 'nowrap',
-      overflow: 'hidden',
     }}
   >
-    {'- . . - + . . '.repeat(14)}
-  </div>
+    {children}
+  </span>
 )
 
-type SceneSpec = (typeof storyboard.scenes)[number]
-type CalloutTone = 'neutral' | 'green' | 'amber' | 'red'
-
-const TONE_COLOR: Record<CalloutTone, string> = {
-  neutral: COLORS.fg,
-  green: COLORS.green,
-  amber: COLORS.amber,
-  red: COLORS.red,
+const Media: React.FC<{ seg: Segment; fit?: 'contain' | 'cover' }> = ({ seg, fit = 'contain' }) => {
+  const r = resolve(seg)
+  const { fps } = useVideoConfig()
+  if (!r) return <AbsoluteFill style={{ background: C.soft }} />
+  const z = seg.zoom
+  const style: React.CSSProperties = {
+    width: '100%',
+    height: '100%',
+    objectFit: seg.fit ?? fit,
+    objectPosition: seg.pos,
+    transform: z ? `scale(${z.scale})` : undefined,
+    transformOrigin: z ? `${z.x * 100}% ${z.y * 100}%` : undefined,
+  }
+  return (
+    <AbsoluteFill>
+      {isVideo(r.src) ? (
+        <OffthreadVideo
+          src={staticFile(r.src)}
+          trimBefore={Math.round(r.inSec * fps)}
+          playbackRate={seg.rate ?? 1}
+          muted={!seg.audio}
+          style={style}
+        />
+      ) : (
+        <Img src={staticFile(r.src)} style={style} />
+      )}
+      {r.demo && (
+        <div style={{ position: 'absolute', top: 16, right: 16 }}>
+          <Chip size={16}>demo data</Chip>
+        </div>
+      )}
+    </AbsoluteFill>
+  )
 }
 
-const ClipScene: React.FC<{ scene: SceneSpec; durationInFrames: number }> = ({
-  scene,
-  durationInFrames,
-}) => {
+/** A rounded window card that plays a list of segments back to back, with the current label above it. */
+const Track: React.FC<{
+  segs: Segment[]
+  dur: number
+  box: { left: number; top: number; width: number; height: number }
+  corner?: string
+}> = ({ segs, dur, box, corner }) => {
   const frame = useCurrentFrame()
   const { fps } = useVideoConfig()
-  const enter = spring({ frame, fps, config: { damping: 24, stiffness: 140 } })
-  const opacity = interpolate(frame, [0, 8, durationInFrames - 8, durationInFrames], [0, 1, 1, 0], {
-    extrapolateLeft: 'clamp',
-    extrapolateRight: 'clamp',
-  })
-  const zoom = interpolate(frame, [0, durationInFrames], [1.0, 1.045], {
-    extrapolateRight: 'clamp',
-  })
-
-  const useVideo = scene.asset && AVAILABLE_CLIPS[scene.asset]
-  const fallbackImg = 'fallbackAsset' in scene ? scene.fallbackAsset : undefined
-  const badges = 'calloutBadges' in scene && scene.calloutBadges ? scene.calloutBadges : []
-  const sceneSec = scene.startSec + frame / fps
-  const activeBadge = [...badges].reverse().find((b) => sceneSec >= b.atSec)
-
+  const t = frame / fps
+  const current = [...segs].reverse().find((s) => t >= s.at) ?? segs[0]
+  const label = current.label ?? [...segs].reverse().find((s) => t >= s.at && s.label)?.label
   return (
-    <AbsoluteFill
-      style={{
-        backgroundColor: COLORS.bg,
-        opacity,
-        padding: 44,
-        justifyContent: 'center',
-        alignItems: 'center',
-      }}
-    >
+    <>
+      {label && (
+        <div style={{ position: 'absolute', left: box.left, top: box.top - 52 }}>
+          <Chip size={20}>
+            <span style={{ width: 9, height: 9, borderRadius: 9, background: C.green }} />
+            {label}
+          </Chip>
+        </div>
+      )}
       <div
         style={{
-          position: 'relative',
-          width: '100%',
-          height: '100%',
-          borderRadius: 16,
+          position: 'absolute',
+          ...box,
+          borderRadius: 18,
           overflow: 'hidden',
-          border: `1px solid ${COLORS.line}`,
-          backgroundColor: COLORS.surface,
-          transform: `scale(${0.97 + 0.03 * enter})`,
+          border: `1px solid ${C.line}`,
+          background: '#fff',
+          boxShadow: '0 18px 50px rgba(0,0,0,0.08)',
         }}
       >
-        {useVideo ? (
-          <OffthreadVideo
-            src={staticFile(scene.asset)}
-            muted
-            style={{
-              width: '100%',
-              height: '100%',
-              objectFit: 'cover',
-              transform: `scale(${zoom})`,
-            }}
-          />
-        ) : fallbackImg ? (
-          <Img
-            src={staticFile(fallbackImg)}
-            style={{
-              width: '100%',
-              height: '100%',
-              objectFit: 'cover',
-              transform: `scale(${zoom})`,
-            }}
-          />
-        ) : null}
-
-        {activeBadge && (
-          <div
-            style={{
-              position: 'absolute',
-              left: 36,
-              bottom: 32,
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 12,
-              padding: '13px 22px',
-              borderRadius: 9999,
-              backgroundColor: 'rgba(13, 13, 15, 0.9)',
-              border: `1px solid ${COLORS.line}`,
-              fontFamily: FONT_MONO,
-              fontSize: 19,
-              letterSpacing: '0.07em',
-              color: COLORS.fg,
-            }}
-          >
-            <span
-              style={{
-                width: 10,
-                height: 10,
-                borderRadius: 9999,
-                backgroundColor: TONE_COLOR[(activeBadge.tone as CalloutTone) ?? 'neutral'],
-              }}
-            />
-            {activeBadge.text}
+        {segs.map((s, i) => {
+          const from = Math.round(s.at * fps)
+          const to = Math.round((segs[i + 1]?.at ?? dur) * fps)
+          return (
+            <Sequence key={i} from={from} durationInFrames={Math.max(1, to - from)}>
+              <Media seg={s} />
+            </Sequence>
+          )
+        })}
+        {corner && (
+          <div style={{ position: 'absolute', top: 16, left: 16 }}>
+            <Chip size={16} dark>
+              {corner}
+            </Chip>
           </div>
         )}
+      </div>
+    </>
+  )
+}
+
+/** Caption pills: the newest one whose time has come, springing in at the bottom centre. */
+const Pills: React.FC<{ pills?: Pill[]; dur: number }> = ({ pills = [], dur }) => {
+  const { fps } = useVideoConfig()
+  return (
+    <>
+      {pills.map((p, i) => {
+        const from = Math.round(p.at * fps)
+        const to = Math.round((pills[i + 1]?.at ?? dur) * fps)
+        return (
+          <Sequence key={i} from={from} durationInFrames={Math.max(1, to - from)}>
+            <PillView pill={p} />
+          </Sequence>
+        )
+      })}
+    </>
+  )
+}
+
+const PillView: React.FC<{ pill: Pill }> = ({ pill }) => {
+  const frame = useCurrentFrame()
+  const { fps } = useVideoConfig()
+  const s = spring({ frame, fps, config: { damping: 20, stiffness: 170 } })
+  return (
+    <AbsoluteFill style={{ justifyContent: 'flex-end', alignItems: 'center', paddingBottom: 46 }}>
+      <div
+        style={{
+          transform: `translateY(${(1 - s) * 24}px)`,
+          opacity: s,
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: 16,
+          padding: '18px 34px',
+          borderRadius: 9999,
+          background: C.ink,
+          color: '#fff',
+          fontFamily: SANS,
+          fontSize: 34,
+          fontWeight: 500,
+          letterSpacing: '-0.01em',
+          boxShadow: '0 12px 40px rgba(0,0,0,0.25)',
+        }}
+      >
+        {pill.tone && pill.tone !== 'neutral' && (
+          <span style={{ width: 14, height: 14, borderRadius: 14, background: toneColor(pill.tone) }} />
+        )}
+        {pill.text}
       </div>
     </AbsoluteFill>
   )
 }
 
-const ArchScene: React.FC<{ scene: SceneSpec; durationInFrames: number }> = ({
-  scene,
-  durationInFrames,
+const Title: React.FC<{ strong: string; muted?: string; size?: number; dark?: boolean }> = ({
+  strong,
+  muted,
+  size = 96,
+  dark,
 }) => {
   const frame = useCurrentFrame()
   const { fps } = useVideoConfig()
-  const enter = spring({ frame, fps, config: { damping: 22, stiffness: 120 } })
-  const opacity = interpolate(frame, [0, 10, durationInFrames - 10, durationInFrames], [0, 1, 1, 0], {
+  const s = spring({ frame, fps, config: { damping: 22, stiffness: 120 } })
+  return (
+    <div
+      style={{
+        transform: `translateY(${(1 - s) * 22}px)`,
+        opacity: s,
+        fontFamily: SANS,
+        fontSize: size,
+        fontWeight: 500,
+        lineHeight: 1.1,
+        letterSpacing: '-0.03em',
+        color: dark ? '#fff' : C.ink,
+        maxWidth: 1600,
+        textAlign: 'center',
+      }}
+    >
+      {strong}
+      {muted && (
+        <>
+          <br />
+          <span style={{ color: dark ? 'rgba(255,255,255,0.6)' : C.muted, fontWeight: 400 }}>{muted}</span>
+        </>
+      )}
+    </div>
+  )
+}
+
+// ---------- scene types ----------
+
+const SceneView: React.FC<{ scene: Scene }> = ({ scene }) => {
+  const frame = useCurrentFrame()
+  const { fps } = useVideoConfig()
+  const total = Math.round(scene.dur * fps)
+  const fade = interpolate(frame, [0, 6, total - 6, total], [0, 1, 1, 0], {
     extrapolateLeft: 'clamp',
     extrapolateRight: 'clamp',
   })
 
-  const nodes = [
-    { top: 'AGENTS', title: 'Grok · Mazed · Any MCP' },
-    { top: 'PROXY', title: 'Strg+Z /mcp', highlight: true },
-    { top: 'REALITY', title: 'Calendar · Slack · Stripe · Gmail · Any Tool' },
-  ]
-
-  return (
-    <AbsoluteFill style={{ backgroundColor: COLORS.bg, opacity }}>
-      {scene.asset && (
-        <Img
-          src={staticFile(scene.asset)}
-          style={{ width: '100%', height: '100%', objectFit: 'cover', opacity: 0.25 }}
-        />
-      )}
-      <AbsoluteFill
-        style={{
-          background: 'radial-gradient(65% 65% at 50% 50%, rgba(13,13,15,0.4), rgba(13,13,15,0.96))',
-          justifyContent: 'center',
-          padding: '0 120px',
-          gap: 36,
-          transform: `translateY(${(1 - enter) * 20}px)`,
-        }}
-      >
-        {'overlayEyebrow' in scene && scene.overlayEyebrow && (
-          <div
-            style={{
-              fontFamily: FONT_MONO,
-              fontSize: 18,
-              letterSpacing: '0.12em',
-              color: COLORS.eyebrow,
-            }}
-          >
-            {scene.overlayEyebrow}
+  let body: React.ReactNode = null
+  if (scene.type === 'split') {
+    const top = 120
+    const h = 800
+    const w = 870
+    body = (
+      <>
+        <Track segs={scene.left ?? []} dur={scene.dur} box={{ left: 60, top, width: w, height: h }} corner={scene.speedPill} />
+        <Track segs={scene.right ?? []} dur={scene.dur} box={{ left: 990, top, width: w, height: h }} />
+      </>
+    )
+  } else if (scene.type === 'full') {
+    const bleed = scene.id === '00-hook'
+    body = bleed ? (
+      <AbsoluteFill>
+        {(scene.segments ?? []).map((s, i) => (
+          <Media key={i} seg={s} fit="cover" />
+        ))}
+        <AbsoluteFill style={{ background: 'rgba(0,0,0,0.25)' }} />
+        {scene.title && (
+          <Sequence from={Math.round((scene.title.at ?? 0) * fps)}>
+            <AbsoluteFill style={{ justifyContent: 'center', alignItems: 'center' }}>
+              <Title strong={scene.title.strong} muted={scene.title.muted} size={150} dark />
+            </AbsoluteFill>
+          </Sequence>
+        )}
+      </AbsoluteFill>
+    ) : (
+      <Track segs={scene.segments ?? []} dur={scene.dur} box={{ left: 160, top: 110, width: 1600, height: 820 }} />
+    )
+  } else if (scene.type === 'title') {
+    body = (
+      <AbsoluteFill style={{ justifyContent: 'center', alignItems: 'center', gap: 36 }}>
+        {scene.eyebrow && (
+          <div style={{ fontFamily: MONO, fontSize: 26, letterSpacing: '0.14em', color: C.muted, textTransform: 'uppercase' }}>
+            {scene.eyebrow}
           </div>
         )}
+        {scene.title && <Title strong={scene.title.strong} muted={scene.title.muted} />}
+      </AbsoluteFill>
+    )
+  } else if (scene.type === 'arch') {
+    body = <Arch scene={scene} />
+  } else if (scene.type === 'stat') {
+    body = <Stat scene={scene} />
+  } else if (scene.type === 'end') {
+    body = <End scene={scene} />
+  }
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 24 }}>
-          {nodes.map((node, i) => (
-            <React.Fragment key={node.top}>
+  return (
+    <AbsoluteFill style={{ background: C.bg, opacity: fade }}>
+      {body}
+      <Pills pills={scene.pills} dur={scene.dur} />
+    </AbsoluteFill>
+  )
+}
+
+const Arch: React.FC<{ scene: Scene }> = ({ scene }) => {
+  const frame = useCurrentFrame()
+  const { fps } = useVideoConfig()
+  const nodes = scene.nodes ?? []
+  return (
+    <AbsoluteFill style={{ justifyContent: 'center', alignItems: 'center', gap: 80 }}>
+      {scene.title && <Title strong={scene.title.strong} muted={scene.title.muted} size={84} />}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 28 }}>
+        {nodes.map((n, i) => {
+          const s = spring({ frame: frame - 8 - i * 7, fps, config: { damping: 20, stiffness: 150 } })
+          const mid = i === 1
+          return (
+            <React.Fragment key={n}>
               <div
                 style={{
-                  flex: i === 2 ? 1.3 : 1,
-                  padding: '28px 32px',
-                  borderRadius: 12,
-                  backgroundColor: node.highlight ? COLORS.surface2 : COLORS.surface,
-                  border: `1px solid ${node.highlight ? COLORS.green : COLORS.line}`,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 10,
+                  opacity: s,
+                  transform: `translateY(${(1 - s) * 16}px)`,
+                  padding: '26px 40px',
+                  borderRadius: 9999,
+                  fontFamily: SANS,
+                  fontSize: 32,
+                  fontWeight: 500,
+                  color: mid ? '#fff' : C.ink,
+                  background: mid ? C.ink : '#fff',
+                  border: mid ? 'none' : `1px solid ${C.line}`,
                 }}
               >
-                <span
-                  style={{
-                    fontFamily: FONT_MONO,
-                    fontSize: 14,
-                    letterSpacing: '0.12em',
-                    color: node.highlight ? COLORS.green : COLORS.eyebrow,
-                  }}
-                >
-                  {node.top}
-                </span>
-                <span style={{ fontFamily: FONT_SANS, fontSize: 28, fontWeight: 500, color: COLORS.fg }}>
-                  {node.title}
-                </span>
+                {n}
               </div>
               {i < nodes.length - 1 && (
-                <span style={{ fontFamily: FONT_MONO, fontSize: 28, color: COLORS.muted }}>→</span>
+                <span style={{ opacity: s, fontFamily: SANS, fontSize: 40, color: C.muted }}>→</span>
               )}
             </React.Fragment>
-          ))}
-        </div>
-
-        {'headlineMuted' in scene && scene.headlineMuted && (
-          <div style={{ fontFamily: FONT_SANS, fontSize: 32, color: COLORS.muted }}>
-            {scene.headlineMuted}
-          </div>
-        )}
-      </AbsoluteFill>
+          )
+        })}
+      </div>
     </AbsoluteFill>
   )
 }
 
-const KeyframeScene: React.FC<{ scene: SceneSpec; durationInFrames: number }> = ({
-  scene,
-  durationInFrames,
-}) => {
+const Stat: React.FC<{ scene: Scene }> = ({ scene }) => {
   const frame = useCurrentFrame()
   const { fps } = useVideoConfig()
-  const enter = spring({ frame, fps, config: { damping: 24, stiffness: 120 } })
-  const scale = interpolate(frame, [0, durationInFrames], [1.0, 1.06], {
-    extrapolateRight: 'clamp',
-  })
-  const opacity = interpolate(frame, [0, 10, durationInFrames - 10, durationInFrames], [0, 1, 1, 0], {
-    extrapolateLeft: 'clamp',
-    extrapolateRight: 'clamp',
-  })
-
   return (
-    <AbsoluteFill style={{ backgroundColor: COLORS.bg, opacity }}>
-      {scene.asset && (
-        <Img
-          src={staticFile(scene.asset)}
-          style={{
-            width: '100%',
-            height: '100%',
-            objectFit: 'cover',
-            transform: `scale(${scale})`,
-            opacity: scene.visualType === 'kinetic' ? 0.55 : 0.88,
-          }}
-        />
+    <AbsoluteFill style={{ justifyContent: 'center', alignItems: 'center', gap: 60 }}>
+      <div style={{ display: 'flex', gap: 140 }}>
+        {(scene.stats ?? []).map((st, i) => {
+          const s = spring({ frame: frame - i * 12, fps, config: { damping: 20, stiffness: 120 } })
+          return (
+            <div key={st.value} style={{ opacity: s, transform: `translateY(${(1 - s) * 20}px)`, width: 640 }}>
+              <div style={{ fontFamily: SANS, fontSize: 220, fontWeight: 500, letterSpacing: '-0.05em', color: C.ink, lineHeight: 1 }}>
+                {st.value}
+              </div>
+              <div style={{ fontFamily: SANS, fontSize: 38, color: C.muted, lineHeight: 1.25, marginTop: 18 }}>{st.label}</div>
+            </div>
+          )
+        })}
+      </div>
+      {scene.source && (
+        <div style={{ fontFamily: MONO, fontSize: 20, color: C.muted, letterSpacing: '0.04em' }}>{scene.source}</div>
       )}
-      <AbsoluteFill
-        style={{
-          background:
-            'linear-gradient(180deg, rgba(13,13,15,0.22) 0%, rgba(13,13,15,0.5) 60%, rgba(13,13,15,0.92) 100%)',
-        }}
-      />
-      <AbsoluteFill
-        style={{
-          justifyContent:
-            scene.visualType === 'kinetic' || scene.visualType === 'endcard' ? 'center' : 'flex-end',
-          padding: '96px 120px',
-          gap: 20,
-          transform: `translateY(${(1 - enter) * 24}px)`,
-        }}
-      >
-        {'overlayEyebrow' in scene && scene.overlayEyebrow && (
-          <div
-            style={{
-              fontFamily: FONT_MONO,
-              fontSize: 18,
-              letterSpacing: '0.12em',
-              color: COLORS.eyebrow,
-              textTransform: 'uppercase',
-            }}
-          >
-            {scene.overlayEyebrow}
-          </div>
-        )}
-        {'headlineStrong' in scene && scene.headlineStrong && (
-          <div
-            style={{
-              fontFamily: FONT_SANS,
-              fontSize: scene.visualType === 'kinetic' ? 88 : 66,
-              fontWeight: 500,
-              lineHeight: 1.12,
-              letterSpacing: '-0.025em',
-              color: COLORS.fg,
-              maxWidth: 1500,
-            }}
-          >
-            <span>{scene.headlineStrong}</span>{' '}
-            {'headlineMuted' in scene && scene.headlineMuted && (
-              <span style={{ color: COLORS.muted, fontWeight: 400 }}>{scene.headlineMuted}</span>
-            )}
-          </div>
-        )}
-        <AsciiRule />
-        {'footerMeta' in scene && scene.footerMeta && (
-          <div
-            style={{
-              fontFamily: FONT_MONO,
-              fontSize: 16,
-              letterSpacing: '0.1em',
-              color: COLORS.muted,
-            }}
-          >
-            {scene.footerMeta}
-          </div>
-        )}
-      </AbsoluteFill>
     </AbsoluteFill>
   )
 }
+
+const End: React.FC<{ scene: Scene }> = ({ scene }) => {
+  const frame = useCurrentFrame()
+  const { fps } = useVideoConfig()
+  const back = scene.backdrop
+  const s = spring({ frame: frame - 30, fps, config: { damping: 22, stiffness: 120 } })
+  return (
+    <AbsoluteFill style={{ background: C.ink }}>
+      {back && (
+        <AbsoluteFill style={{ opacity: 0.45 }}>
+          <Media seg={{ at: 0, src: back.src, fallback: back.fallback }} fit="cover" />
+        </AbsoluteFill>
+      )}
+      <AbsoluteFill style={{ justifyContent: 'center', alignItems: 'center', gap: 44 }}>
+        {scene.title && <Title strong={scene.title.strong} muted={scene.title.muted} size={92} dark />}
+        {scene.tagline && (
+          <div style={{ opacity: s }}>
+            <Chip size={34}>{scene.tagline}</Chip>
+          </div>
+        )}
+      </AbsoluteFill>
+      {scene.footer && (
+        <AbsoluteFill style={{ justifyContent: 'flex-end', alignItems: 'center', paddingBottom: 60 }}>
+          <div style={{ fontFamily: MONO, fontSize: 22, color: 'rgba(255,255,255,0.7)', letterSpacing: '0.04em' }}>
+            {scene.footer}
+          </div>
+        </AbsoluteFill>
+      )}
+    </AbsoluteFill>
+  )
+}
+
+// ---------- the film ----------
 
 export const StrgzLaunchFilm: React.FC = () => {
   const { fps } = useVideoConfig()
-  const drop = storyboard.audio.musicDropSilence
+  const totalFrames = Math.round(TOTAL_SEC * fps)
+  const musicVolume = (f: number) => {
+    const t = f / fps
+    const i = STARTS.findIndex((st, k) => t >= st && t < st + SCENES[k].dur)
+    const sc = SCENES[Math.max(0, i)]
+    const base = sc.silence ? 0 : sc.duck ?? storyboard.audio.musicVolume
+    const fadeOut = interpolate(f, [totalFrames - 45, totalFrames], [1, 0], {
+      extrapolateLeft: 'clamp',
+      extrapolateRight: 'clamp',
+    })
+    return base * fadeOut
+  }
 
   return (
-    <AbsoluteFill style={{ backgroundColor: COLORS.bg, fontFamily: FONT_SANS }}>
-      <Audio
-        src={staticFile(storyboard.audio.musicBed)}
-        volume={(f) => {
-          const sec = f / fps
-          if (sec >= drop.startSec && sec <= drop.endSec) return 0
-          return storyboard.audio.musicBedVolume
-        }}
-      />
-
-      {storyboard.scenes.map((scene) => {
-        const from = Math.round(scene.startSec * fps)
-        const durationInFrames = Math.max(1, Math.round((scene.endSec - scene.startSec) * fps))
+    <AbsoluteFill style={{ background: C.bg, fontFamily: SANS }}>
+      {has(storyboard.audio.music) && <Audio src={staticFile(storyboard.audio.music)} volume={musicVolume} />}
+      {SCENES.map((scene, i) => {
+        const from = Math.round(STARTS[i] * fps)
+        const dur = Math.round(scene.dur * fps)
         return (
           <React.Fragment key={scene.id}>
-            <Sequence from={from} durationInFrames={durationInFrames}>
-              {scene.visualType === 'clip' ? (
-                <ClipScene scene={scene} durationInFrames={durationInFrames} />
-              ) : scene.visualType === 'architecture' ? (
-                <ArchScene scene={scene} durationInFrames={durationInFrames} />
-              ) : (
-                <KeyframeScene scene={scene} durationInFrames={durationInFrames} />
-              )}
+            <Sequence from={from} durationInFrames={dur} name={scene.id}>
+              <SceneView scene={scene} />
             </Sequence>
-            {(scene.sfx ?? []).map((cue, idx) => (
-              <Sequence key={`${scene.id}-sfx-${idx}`} from={Math.round(cue.atSec * fps)}>
-                <Audio src={staticFile(cue.file)} volume={cue.volume} />
+            {(scene.sfx ?? []).filter((c) => has(c.file)).map((c, k) => (
+              <Sequence key={`${scene.id}-sfx-${k}`} from={from + Math.round(c.at * fps)} durationInFrames={Math.round(2 * fps)}>
+                <Audio src={staticFile(c.file)} volume={c.volume} />
               </Sequence>
             ))}
           </React.Fragment>
         )
       })}
-
-      <GrainOverlay />
     </AbsoluteFill>
   )
 }

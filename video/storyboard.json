@@ -1,159 +1,460 @@
 {
-  "title": "Strg+Z für die Welt — Silent Kinetic Launch Film",
+  "title": "Strg+Z für die Welt — launch film (captions only)",
   "fps": 30,
   "width": 1920,
   "height": 1080,
-  "targetDurationSec": 72,
   "maxDurationSec": 118,
-  "voiceover": false,
+  "notes": "Edit this file to re-cut the film. Times are seconds. Scenes play back to back; 'dur' is each scene's length. A segment plays its 'src' from 'in' (seconds into the source) at 'rate', starting 'at' seconds into the scene, until the next segment. Missing files fall back to 'fallback' (marked demo data when 'fallbackDemo' is true). Pills appear 'at' seconds into the scene. sfx 'at' is seconds into the scene. Set \"skip\": true on a scene to leave it out of the cut.",
   "audio": {
-    "musicBed": "audio/bed-obsidian.wav",
-    "musicBedVolume": 0.42,
-    "musicDropSilence": { "startSec": 23.8, "endSec": 25.0 }
+    "music": "audio/bed-obsidian.wav",
+    "musicVolume": 0.4
   },
   "scenes": [
     {
-      "id": "01-hook-keycaps",
-      "label": "The Universal Tension",
-      "startSec": 0.0,
-      "endSec": 6.0,
-      "visualType": "keyframe",
-      "asset": "keyframes/01-hero-keycaps.png",
-      "overlayEyebrow": "GROK BUILD HACKATHON VIENNA · 2026",
-      "headlineStrong": "Every app has Ctrl+Z.",
-      "headlineMuted": "AI agents don't.",
+      "id": "00-hook",
+      "type": "full",
+      "dur": 3.0,
+      "segments": [
+        {
+          "at": 0,
+          "src": "clips/ai-keycaps.mp4",
+          "in": 0,
+          "rate": 1,
+          "fallback": "keyframes/01-hero-keycaps.png"
+        }
+      ],
+      "title": {
+        "strong": "Strg+Z",
+        "muted": "für die Welt",
+        "at": 0.6,
+        "dark": true
+      },
       "sfx": [
-        { "atSec": 0.15, "file": "audio/sfx-sub-hit.wav", "volume": 0.7 },
-        { "atSec": 5.3, "file": "audio/sfx-click.wav", "volume": 0.8 }
+        {
+          "at": 0.1,
+          "file": "audio/sfx-sub-hit.wav",
+          "volume": 0.7
+        }
       ]
     },
     {
-      "id": "02-setup-prompt",
-      "label": "Friday 17:00 Setup",
-      "startSec": 6.0,
-      "endSec": 10.0,
-      "visualType": "kinetic",
-      "asset": "keyframes/03-endcard-backdrop.png",
-      "overlayEyebrow": "FRIDAY · 17:00",
-      "headlineStrong": "“Prep Monday's launch for Acme.”",
-      "headlineMuted": "One prompt. Five real apps.",
-      "sfx": [
-        { "atSec": 6.2, "file": "audio/sfx-click.wav", "volume": 0.65 }
-      ]
-    },
-    {
-      "id": "03-friday-chaos",
-      "label": "Five Real Apps Light Up",
-      "startSec": 10.0,
-      "endSec": 23.8,
-      "visualType": "clip",
-      "asset": "clips/clip-1-chaos.mp4",
-      "fallbackAsset": "keyframes/02-rewind-dial.png",
-      "calloutBadges": [
-        { "atSec": 10.4, "text": "GROK AGENT · ACTING THROUGH STRG+Z PROXY", "tone": "neutral" },
-        { "atSec": 15.0, "text": "CALENDAR · SLACK · STRIPE AUTH · BOARD · GMAIL HOLD", "tone": "green" }
+      "id": "01-cold-open",
+      "type": "split",
+      "dur": 11.0,
+      "left": [
+        {
+          "at": 0,
+          "src": "clips/rewind-ui.mp4",
+          "in": 52,
+          "rate": 2,
+          "label": "Strg+Z · drag back to undo",
+          "zoom": {
+            "scale": 1.45,
+            "x": 0.5,
+            "y": 0.2
+          }
+        }
+      ],
+      "right": [
+        {
+          "at": 0,
+          "src": "clips/rewind-app.mp4",
+          "in": 53.3,
+          "rate": 2,
+          "label": "Slack · real workspace"
+        }
+      ],
+      "pills": [
+        {
+          "at": 0.4,
+          "text": "Undo for AI agents in your real apps"
+        },
+        {
+          "at": 7.0,
+          "text": "Every undo is re-read in the real app",
+          "tone": "green"
+        }
       ],
       "sfx": [
-        { "atSec": 11.2, "file": "audio/sfx-click.wav", "volume": 0.6 },
-        { "atSec": 15.0, "file": "audio/sfx-click.wav", "volume": 0.5 },
-        { "atSec": 19.0, "file": "audio/sfx-click.wav", "volume": 0.5 }
+        {
+          "at": 2.0,
+          "file": "audio/sfx-rewind-tick.wav",
+          "volume": 0.6
+        },
+        {
+          "at": 8.9,
+          "file": "audio/sfx-verify-chime.wav",
+          "volume": 0.5
+        }
+      ],
+      "speedPill": "2×"
+    },
+    {
+      "id": "02-proxy",
+      "type": "arch",
+      "dur": 5.5,
+      "title": {
+        "strong": "One MCP proxy.",
+        "muted": "Put it in front of any agent."
+      },
+      "nodes": [
+        "Grok · Mazed voice · any MCP client",
+        "Strg+Z /mcp",
+        "Calendar · Gmail · Slack · Stripe · any tool"
+      ],
+      "sfx": [
+        {
+          "at": 0.1,
+          "file": "audio/sfx-click.wav",
+          "volume": 0.6
+        }
       ]
     },
     {
-      "id": "04-wrong-client-drop",
-      "label": "The Twist (Silence + Beat Drop)",
-      "startSec": 23.8,
-      "endSec": 29.0,
-      "visualType": "kinetic",
-      "asset": "keyframes/03-endcard-backdrop.png",
-      "overlayEyebrow": "ONE PROBLEM",
-      "headlineStrong": "Wrong client.",
-      "headlineMuted": "Acme cancelled yesterday.",
+      "id": "03-friday",
+      "type": "title",
+      "dur": 3.0,
+      "eyebrow": "Friday · 17:00",
+      "title": {
+        "strong": "“Prep Monday's launch for Acme.”",
+        "muted": "One prompt to Grok."
+      },
       "sfx": [
-        { "atSec": 25.0, "file": "audio/sfx-sub-hit.wav", "volume": 0.9 }
+        {
+          "at": 0.1,
+          "file": "audio/sfx-click.wav",
+          "volume": 0.6
+        }
+      ]
+    },
+    {
+      "id": "04-launch",
+      "type": "split",
+      "dur": 15.0,
+      "left": [
+        {
+          "at": 0,
+          "src": "clips/launch-ui.mp4",
+          "in": 3,
+          "rate": 3,
+          "label": "Strg+Z",
+          "zoom": {
+            "scale": 1.45,
+            "x": 0.5,
+            "y": 0.2
+          }
+        }
+      ],
+      "right": [
+        {
+          "at": 0,
+          "src": "clips/launch-app.mp4",
+          "in": 17,
+          "rate": 1,
+          "label": "Slack"
+        },
+        {
+          "at": 5,
+          "src": "clips/launch-app.mp4",
+          "in": 44,
+          "rate": 1,
+          "label": "Gmail · held as a draft",
+          "zoom": {
+            "scale": 1.7,
+            "x": 1.0,
+            "y": 0.25
+          }
+        },
+        {
+          "at": 10,
+          "src": "clips/launch-app.mp4",
+          "in": 56,
+          "rate": 1,
+          "label": "Google Calendar",
+          "zoom": {
+            "scale": 1.5,
+            "x": 0.0,
+            "y": 0.0
+          }
+        }
+      ],
+      "speedPill": "3×",
+      "pills": [
+        {
+          "at": 0.3,
+          "text": "Grok · one prompt · five real apps"
+        },
+        {
+          "at": 5.0,
+          "text": "The email waits as a draft",
+          "tone": "green"
+        },
+        {
+          "at": 10.0,
+          "text": "The payment is only authorized, not charged",
+          "tone": "green"
+        }
+      ],
+      "sfx": [
+        {
+          "at": 4.2,
+          "file": "audio/sfx-click.wav",
+          "volume": 0.5
+        },
+        {
+          "at": 5.0,
+          "file": "audio/sfx-click.wav",
+          "volume": 0.5
+        },
+        {
+          "at": 10.0,
+          "file": "audio/sfx-click.wav",
+          "volume": 0.5
+        }
       ]
     },
     {
       "id": "05-human-edit",
-      "label": "Human Edited Calendar",
-      "startSec": 29.0,
-      "endSec": 36.0,
-      "visualType": "clip",
-      "asset": "clips/clip-2-human-edit.mp4",
-      "fallbackAsset": "keyframes/02-rewind-dial.png",
-      "calloutBadges": [
-        { "atSec": 29.4, "text": "MEANWHILE · A HUMAN EDITED THE CALENDAR INVITE", "tone": "amber" },
-        { "atSec": 32.5, "text": "A BLIND UNDO WOULD OVERWRITE THEIR WORK", "tone": "amber" }
+      "type": "full",
+      "dur": 5.5,
+      "segments": [
+        {
+          "at": 0,
+          "src": "clips/launch-app.mp4",
+          "in": 63,
+          "rate": 1,
+          "label": "Google Calendar · a teammate edits by hand",
+          "zoom": {
+            "scale": 1.3,
+            "x": 0.0,
+            "y": 0.0
+          },
+          "fit": "cover",
+          "pos": "0% 0%"
+        }
+      ],
+      "pills": [
+        {
+          "at": 0.3,
+          "text": "Meanwhile, a person moves the kickoff by hand",
+          "tone": "amber"
+        }
       ],
       "sfx": [
-        { "atSec": 29.5, "file": "audio/sfx-click.wav", "volume": 0.55 }
+        {
+          "at": 0.3,
+          "file": "audio/sfx-click.wav",
+          "volume": 0.5
+        }
       ]
     },
     {
-      "id": "06-rewind-magic",
-      "label": "Rewinding Reality + Unknown Tool + Conflict Stop",
-      "startSec": 36.0,
-      "endSec": 53.0,
-      "visualType": "clip",
-      "asset": "clips/clip-3-rewind.mp4",
-      "fallbackAsset": "keyframes/02-rewind-dial.png",
-      "calloutBadges": [
-        { "atSec": 36.8, "text": "GMAIL DRAFT HOLD · DELETED BEFORE IT EVER SENT", "tone": "green" },
-        { "atSec": 41.0, "text": "UNKNOWN BOARD · GROK INFERRED UNDO · ZERO DIFF", "tone": "green" },
-        { "atSec": 45.2, "text": "STRIPE CANCELED · SLACK DELETED · RE-READ ✓", "tone": "green" },
-        { "atSec": 49.0, "text": "CONFLICT DETECTED · STOPS & ASKS THE HUMAN", "tone": "amber" }
+      "id": "06-wrong-client",
+      "type": "title",
+      "dur": 3.5,
+      "silence": true,
+      "title": {
+        "strong": "Wrong client.",
+        "muted": "Acme cancelled. We meant Apex."
+      },
+      "sfx": [
+        {
+          "at": 1.2,
+          "file": "audio/sfx-sub-hit.wav",
+          "volume": 0.9
+        }
+      ]
+    },
+    {
+      "id": "07-self-undo",
+      "type": "split",
+      "dur": 20.0,
+      "left": [
+        {
+          "at": 0,
+          "src": "clips/launch-ui.mp4",
+          "in": 80,
+          "rate": 3,
+          "label": "Strg+Z",
+          "zoom": {
+            "scale": 1.45,
+            "x": 0.5,
+            "y": 0.2
+          }
+        }
+      ],
+      "right": [
+        {
+          "at": 0,
+          "src": "clips/launch-app.mp4",
+          "in": 81.5,
+          "rate": 3,
+          "label": "Slack"
+        }
+      ],
+      "speedPill": "3×",
+      "pills": [
+        {
+          "at": 0.3,
+          "text": "“Wrong client.” Grok takes back its own mistake"
+        },
+        {
+          "at": 5.0,
+          "text": "The board has no undo. Grok works one out, a re-read proves it",
+          "tone": "green"
+        },
+        {
+          "at": 8.5,
+          "text": "A person edited the invite, so it stops instead of overwriting",
+          "tone": "amber"
+        },
+        {
+          "at": 12.0,
+          "text": "Then Grok redoes it all for Apex"
+        }
       ],
       "sfx": [
-        { "atSec": 37.0, "file": "audio/sfx-rewind-tick.wav", "volume": 0.75 },
-        { "atSec": 41.0, "file": "audio/sfx-verify-chime.wav", "volume": 0.6 },
-        { "atSec": 45.2, "file": "audio/sfx-verify-chime.wav", "volume": 0.65 },
-        { "atSec": 49.0, "file": "audio/sfx-conflict-stop.wav", "volume": 0.9 }
+        {
+          "at": 1.0,
+          "file": "audio/sfx-rewind-tick.wav",
+          "volume": 0.6
+        },
+        {
+          "at": 5.0,
+          "file": "audio/sfx-verify-chime.wav",
+          "volume": 0.5
+        },
+        {
+          "at": 8.5,
+          "file": "audio/sfx-conflict-stop.wav",
+          "volume": 0.8
+        },
+        {
+          "at": 12.0,
+          "file": "audio/sfx-verify-chime.wav",
+          "volume": 0.5
+        }
       ]
     },
     {
-      "id": "07-conflict-resolve",
-      "label": "Human Preserved + Mazed Voice & Honest Red",
-      "startSec": 53.0,
-      "endSec": 60.5,
-      "visualType": "clip",
-      "asset": "clips/clip-4-voice-red.mp4",
-      "fallbackAsset": "brand/grok-build-agents.png",
-      "calloutBadges": [
-        { "atSec": 53.4, "text": "HUMAN EDIT KEPT · IRREVERSIBLE ACTIONS MARKED HONEST RED", "tone": "red" },
-        { "atSec": 57.0, "text": "VOICE-CONTROLLED VIA MAZED PERCEPT-1", "tone": "green" }
+      "id": "08-voice",
+      "type": "full",
+      "dur": 8.0,
+      "duck": 0.12,
+      "segments": [
+        {
+          "at": 0,
+          "src": "clips/voice.mp4",
+          "in": 0,
+          "rate": 1,
+          "audio": true,
+          "label": "Mazed voice agent",
+          "fallback": "clips/clip-4-voice-red.mp4",
+          "fallbackDemo": true
+        }
       ],
-      "sfx": [
-        { "atSec": 55.0, "file": "audio/sfx-verify-chime.wav", "volume": 0.55 }
+      "pills": [
+        {
+          "at": 0.3,
+          "text": "Or just say it: “undo the Slack post”"
+        }
+      ],
+      "skip": true
+    },
+    {
+      "id": "09-honest-red",
+      "type": "full",
+      "dur": 5.0,
+      "segments": [
+        {
+          "at": 0,
+          "src": "clips/clip-3-rewind.mp4",
+          "in": 5.0,
+          "rate": 1,
+          "demo": true,
+          "zoom": {
+            "scale": 1.6,
+            "x": 0.45,
+            "y": 0.78
+          }
+        }
+      ],
+      "pills": [
+        {
+          "at": 0.3,
+          "text": "Already sent? Strg+Z never fakes green. It stays red.",
+          "tone": "red"
+        }
       ]
     },
     {
-      "id": "08-architecture",
-      "label": "One MCP Proxy Primitive",
-      "startSec": 60.5,
-      "endSec": 65.5,
-      "visualType": "architecture",
-      "asset": "keyframes/02-rewind-dial.png",
-      "overlayEyebrow": "ARCHITECTURE · ONE PROXY FOR ANY AGENT",
-      "headlineStrong": "Any agent → Strg+Z /mcp → Real apps.",
-      "headlineMuted": "Holds before send. Re-reads after undo. Infers unknown tools.",
-      "sfx": [
-        { "atSec": 60.7, "file": "audio/sfx-click.wav", "volume": 0.65 }
+      "id": "10-grok-build",
+      "type": "full",
+      "dur": 7.0,
+      "segments": [
+        {
+          "at": 0,
+          "src": "clips/grok-build.mp4",
+          "in": 0,
+          "rate": 1,
+          "label": "Grok Build · parallel agents",
+          "fallback": "brand/grok-build-agents.png"
+        }
+      ],
+      "pills": [
+        {
+          "at": 0.3,
+          "text": "Built today with parallel Grok Build agents · 16 PRs"
+        },
+        {
+          "at": 3.8,
+          "text": "The agent loop and undo inference run on grok -p"
+        }
       ]
     },
     {
-      "id": "09-endcard",
-      "label": "Final Tagline",
-      "startSec": 65.5,
-      "endSec": 72.0,
-      "visualType": "endcard",
-      "asset": "keyframes/03-endcard-backdrop.png",
-      "overlayEyebrow": "STRG+Z FÜR DIE WELT",
-      "headlineStrong": "Agents aren't scary when mistakes are free.",
-      "headlineMuted": "Undo for the real world.",
-      "footerMeta": "BUILT WITH GROK BUILD & MAZED PERCEPT-1 · VIENNA 2026",
+      "id": "11-stat",
+      "type": "stat",
+      "dur": 6.0,
+      "stats": [
+        {
+          "value": "99%",
+          "label": "of companies running agents had an incident or near miss this year"
+        },
+        {
+          "value": "6%",
+          "label": "can reliably catch and undo agent mistakes"
+        }
+      ],
+      "source": "EY survey of 1,754 senior leaders · reported by Fortune and Axios, Dec 2026",
       "sfx": [
-        { "atSec": 65.6, "file": "audio/sfx-sub-hit.wav", "volume": 0.75 },
-        { "atSec": 70.2, "file": "audio/sfx-click.wav", "volume": 0.75 }
+        {
+          "at": 0.1,
+          "file": "audio/sfx-click.wav",
+          "volume": 0.6
+        }
+      ]
+    },
+    {
+      "id": "12-end",
+      "type": "end",
+      "dur": 6.5,
+      "backdrop": {
+        "src": "clips/ai-keycaps.mp4",
+        "fallback": "keyframes/01-hero-keycaps.png"
+      },
+      "title": {
+        "strong": "Grok Build rewinds your code.",
+        "muted": "Strg+Z rewinds the world."
+      },
+      "tagline": "Undo you can prove.",
+      "footer": "github.com/ParcivalLTD/strg-z · Grok Build Hackathon Vienna · 18 Dec 2026",
+      "sfx": [
+        {
+          "at": 0.1,
+          "file": "audio/sfx-sub-hit.wav",
+          "volume": 0.75
+        }
       ]
     }
   ]
