@@ -5,6 +5,8 @@ and is the template for the real wrappers: same tool shapes, same EFFECTS/READS 
 """
 
 import itertools
+from collections.abc import Callable
+from typing import Any
 
 from fastmcp import FastMCP
 
@@ -15,11 +17,36 @@ READS = {"get_event", "get_message", "get_payment", "get_draft", "get_sent"}
 
 _ids = itertools.count(1)
 WORLD: dict[str, dict] = {"events": {}, "messages": {}, "payments": {}, "drafts": {}, "sent": {}}
+# Wired by the server so GET /api/demo/world and the world SSE event stay in sync with mutations
+# (including undos that call tools with middleware off).
+_on_change: Callable[[], None] | None = None
+
+
+def on_change(cb: Callable[[], None] | None) -> None:
+    global _on_change
+    _on_change = cb
+
+
+def snapshot() -> dict[str, Any]:
+    """Public demo-world state for the second-screen grid."""
+    return {
+        "events": [dict(v) for v in WORLD["events"].values()],
+        "messages": [dict(v) for v in WORLD["messages"].values()],
+        "payments": [dict(v) for v in WORLD["payments"].values()],
+        "drafts": [dict(v) for v in WORLD["drafts"].values()],
+        "sent": [dict(v) for v in WORLD["sent"].values()],
+    }
+
+
+def _notify() -> None:
+    if _on_change is not None:
+        _on_change()
 
 
 def reset() -> None:
     for v in WORLD.values():
         v.clear()
+    _notify()
 
 
 def configured() -> bool:
@@ -37,6 +64,7 @@ def create_event(title: str, when: str, guests: list[str] | None = None) -> dict
     """Create a calendar event. Guests get an invite."""
     ev = {"id": _id("ev"), "title": title, "when": when, "guests": guests or []}
     WORLD["events"][ev["id"]] = ev
+    _notify()
     return ev
 
 
@@ -44,6 +72,7 @@ def create_event(title: str, when: str, guests: list[str] | None = None) -> dict
 def rename_event(event_id: str, title: str) -> dict:
     """Rename an existing calendar event."""
     WORLD["events"][event_id]["title"] = title
+    _notify()
     return WORLD["events"][event_id]
 
 
@@ -51,6 +80,7 @@ def rename_event(event_id: str, title: str) -> dict:
 def delete_event(event_id: str, notify: bool = False) -> dict:
     """Delete a calendar event."""
     WORLD["events"].pop(event_id, None)
+    _notify()
     return {"deleted": event_id, "notified": notify}
 
 
@@ -64,6 +94,7 @@ def get_event(event_id: str) -> dict:
 def person_edits_event(event_id: str, title: str) -> None:
     """A human edits the event directly, outside the agent (drives the conflict check)."""
     WORLD["events"][event_id]["title"] = title
+    _notify()
 
 
 # --- chat -------------------------------------------------------------------------------------
@@ -73,6 +104,7 @@ def post_message(channel: str, text: str) -> dict:
     """Post a chat message as the bot."""
     msg = {"ts": _id("msg"), "channel": channel, "text": text}
     WORLD["messages"][msg["ts"]] = msg
+    _notify()
     return msg
 
 
@@ -80,6 +112,7 @@ def post_message(channel: str, text: str) -> dict:
 def delete_message(ts: str) -> dict:
     """Delete one of the bot's messages."""
     WORLD["messages"].pop(ts, None)
+    _notify()
     return {"deleted": ts}
 
 
@@ -97,6 +130,7 @@ def charge(amount_eur: float, customer: str) -> dict:
     """Charge a customer. Authorised now, captured later."""
     p = {"payment_id": _id("pi"), "amount_eur": amount_eur, "customer": customer, "status": "requires_capture"}
     WORLD["payments"][p["payment_id"]] = p
+    _notify()
     return p
 
 
@@ -104,6 +138,7 @@ def charge(amount_eur: float, customer: str) -> dict:
 def cancel_payment(payment_id: str) -> dict:
     """Cancel an authorised payment; the hold on the card is released."""
     WORLD["payments"][payment_id]["status"] = "canceled"
+    _notify()
     return {"payment_id": payment_id, "status": "canceled"}
 
 
@@ -121,6 +156,7 @@ def send_email(to: str, subject: str, body: str) -> dict:
     """Send an email."""
     d = {"draft_id": _id("draft"), "to": to, "subject": subject, "body": body}
     WORLD["drafts"][d["draft_id"]] = d
+    _notify()
     return d
 
 
@@ -128,6 +164,7 @@ def send_email(to: str, subject: str, body: str) -> dict:
 def delete_draft(draft_id: str) -> dict:
     """Delete a draft permanently."""
     WORLD["drafts"].pop(draft_id, None)
+    _notify()
     return {"deleted": draft_id}
 
 
@@ -144,6 +181,7 @@ def send_draft(draft_id: str) -> dict:
     d = WORLD["drafts"].pop(draft_id)
     mid = _id("mail")
     WORLD["sent"][mid] = {**d, "message_id": mid}
+    _notify()
     return {"message_id": mid}
 
 
@@ -154,6 +192,7 @@ def send_correction(message_id: str) -> dict:
     cid = _id("mail")
     WORLD["sent"][cid] = {"to": orig["to"], "subject": f"Correction: {orig['subject']}",
                           "body": "Please disregard my previous email.", "message_id": cid}
+    _notify()
     return {"correction_id": cid}
 
 

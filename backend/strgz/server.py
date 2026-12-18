@@ -7,6 +7,8 @@ import asyncio
 import importlib
 import itertools
 import json
+import urllib.error
+import urllib.request
 from contextlib import asynccontextmanager
 from dataclasses import asdict, dataclass
 from typing import Any
@@ -77,6 +79,13 @@ def build_world(cfg: Settings) -> World:
         root.mount(mod.mcp, namespace=ns)
         registry.add(ns, mod.EFFECTS, mod.READS)
         mounted.append(ns)
+    if "demo" in mounted:
+        from .services import demo as demo_svc
+
+        def publish_world() -> None:
+            bus.publish("world", demo_world_payload(journal, cfg))
+
+        demo_svc.on_change(publish_world)
     if cfg.strgz_board:  # third-party: mounted, but nothing registered, so its undo has to be inferred
         from .thirdparty import board
 
@@ -84,6 +93,52 @@ def build_world(cfg: Settings) -> World:
         board.on_change(lambda snap: bus.publish("board", snap))
         mounted.append("board")
     return World(root, engine, journal, bus, mounted, agent.grok(cfg), cfg.xai_model, cli_agent=use_cli)
+
+
+def mailpit_summary(api_url: str) -> dict[str, Any] | None:
+    """Best-effort Mailpit inbox summary for the second-screen grid. Never raises."""
+    if not api_url:
+        return None
+    url = api_url.rstrip("/") + "/api/v1/messages"
+    try:
+        with urllib.request.urlopen(url, timeout=1.5) as resp:
+            data = json.loads(resp.read().decode())
+    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, OSError):
+        return {"ok": False, "total": 0, "messages": []}
+    raw = data.get("messages") or data.get("Messages") or []
+    messages = []
+    for m in raw[:20]:
+        frm = m.get("From")
+        messages.append({
+            "id": m.get("ID") or m.get("Id") or "",
+            "from": frm.get("Address") if isinstance(frm, dict) else frm,
+            "to": [
+                (t.get("Address") if isinstance(t, dict) else t)
+                for t in (m.get("To") or [])
+            ],
+            "subject": m.get("Subject") or "",
+            "created": m.get("Created") or m.get("Date") or "",
+        })
+    return {"ok": True, "total": data.get("total", data.get("Total", len(messages))), "messages": messages}
+
+
+def demo_world_payload(journal: Journal, cfg: Settings) -> dict[str, Any]:
+    """Live demo.WORLD plus hold_until on drafts and optional Mailpit inbox."""
+    from .services import demo as demo_svc
+
+    snap = demo_svc.snapshot()
+    holds: dict[str, str | None] = {}
+    for row in journal.all():
+        if row.get("status") != "held":
+            continue
+        result = row.get("result") or {}
+        draft_id = result.get("draft_id") if isinstance(result, dict) else None
+        if draft_id:
+            holds[draft_id] = row.get("hold_until")
+    snap["drafts"] = [{**d, "hold_until": holds.get(d["draft_id"])} for d in snap["drafts"]]
+    snap["mailpit"] = mailpit_summary(cfg.mailpit_api_url)
+    snap["hold_seconds"] = cfg.strgz_hold_seconds
+    return snap
 
 
 class BearerGuard:
@@ -117,6 +172,10 @@ class ConfirmBody(BaseModel):
 
 class DemoBody(BaseModel):
     kind: str
+
+
+class EditEventBody(BaseModel):
+    title: str
 
 
 class AgentBody(BaseModel):
@@ -230,6 +289,25 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
         from .thirdparty import board
 
         return board.snapshot()
+
+    @app.get("/api/demo/world")
+    def demo_world():
+        """Live second-screen snapshot of the in-memory demo world (+ Mailpit if configured)."""
+        if "demo" not in w.mounted:
+            raise HTTPException(404, "demo service is off (STRGZ_DEMO=0)")
+        return demo_world_payload(w.journal, cfg)
+
+    @app.post("/api/demo/edit-event/{event_id}")
+    def demo_edit_event(event_id: str, body: EditEventBody):
+        """Judge edits a calendar title as a human — next rewind hits UNDO_CONFLICT."""
+        if "demo" not in w.mounted:
+            raise HTTPException(404, "demo service is off (STRGZ_DEMO=0)")
+        from .services import demo
+
+        if event_id not in demo.WORLD["events"]:
+            raise HTTPException(404, f"no event {event_id}")
+        demo.person_edits_event(event_id, body.title)
+        return demo.WORLD["events"][event_id]
 
     @app.post("/api/demo/act")
     async def demo_act(body: DemoBody):
