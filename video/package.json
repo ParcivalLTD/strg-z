@@ -8,7 +8,7 @@
     "capture:mock": "node scripts/auto_capture.mjs --mock",
     "render": "remotion render src/index.ts StrgzLaunchFilm out/strgz-launch-1080p.mp4 --codec=h264 --pixel-format=yuv420p --crf=20",
     "render:fast": "remotion render src/index.ts StrgzLaunchFilm out/strgz-preview.mp4 --codec=h264 --pixel-format=yuv420p --crf=26 --scale=0.6667",
-    "polish": "bash ../.cursor/skills/strgz-hackathon/scripts/video.sh out/strgz-launch-1080p.mp4",
+    "polish": "bash ../.cursor/skills/strgz-hackathon/scripts/video.sh finish out/strgz-launch-1080p.mp4 && bash ../.cursor/skills/strgz-hackathon/scripts/video.sh gif out/strgz-launch-1080p-final.mp4 00:00:48 8",
     "film": "pnpm capture:live && pnpm render && pnpm polish",
     "typecheck": "tsc --noEmit"
   },
