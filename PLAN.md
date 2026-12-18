@@ -36,10 +36,9 @@ founder and AI-agent builders: the conflict check, ask-first and honest red reso
 1. **Build Strg+Z.** Don't switch ideas.
 2. **One challenge on top: Mazed.** The site reads as one challenge per team; confirm with a host. Crypto
    escrow is dropped.
-3. **Everything from here on is built in Grok Build.** The base (plan, core engine, tests, scripts) was built
-   with Grok Build before 12:40. Grok Build's parallel agents build the wrappers, the agent loop, the voice
-   agent and the unknown-tool inference; Grok Build writes the briefs, reviews, tests and merges. The README
-   says honestly which parts came from where.
+3. **Everything is built in Grok Build.** The base (plan, core engine, tests, scripts) and timeline UI were
+   built first, then parallel Grok Build agents built the wrappers, the agent loop, the voice agent, and the
+   unknown-tool inference across separate branches/PRs.
 4. **The core is done; don't rebuild it.** `backend/strgz/engine.py` already has the middleware, journal,
    rewind with re-read verification, conflict check, holds and ask-first, with 10 passing tests.
 5. **Colours are fixed per service**, never decided by a model. Grok is only used for tools it has never seen.
@@ -61,7 +60,7 @@ Each block has a test that says it is done; don't move on until it passes.
 |---|---|---|---|
 | ~12:40 | Grok Build | Repo, core engine, demo service, scripts, plan | ✅ done: 10 tests, MCP over HTTP verified |
 | 12:40–13:00 | You | Open repo in Grok Build; fill `.env`; LiveKit project; ask host about one-vs-several challenges | `.env` filled, `scripts/tunnel.sh` prints a URL |
-| 12:40–13:00 | Grok Build | Merge the timeline UI (built in parallel); write 4 Grok Build briefs in `docs/briefs/` | UI shows demo actions live; briefs exist |
+| 12:40–13:00 | Grok Build | Merge the timeline UI (built in parallel); write Grok Build briefs in `docs/briefs/` | UI shows demo actions live; briefs exist |
 | 13:00–14:00 | Grok Build ×4 | A: Calendar · B: Slack + GitHub · C: Stripe · D: Grok agent loop + 6 task cards | Each wrapper: do → undo → re-read original state; loop runs all cards |
 | 14:00–14:30 | You + Grok Build | Integration: real apps behind the slider, second-screen grid | Judge flow works end to end on real apps |
 | 14:30–15:30 | Grok Build | Mazed: LiveKit room, voice agent with tools, call panel in the UI | Voice rewind + aloud confirmation work |

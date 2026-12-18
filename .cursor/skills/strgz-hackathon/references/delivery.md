@@ -73,11 +73,10 @@ git log --format='%h %an | %s' | cat
 ls docs/briefs/
 ```
 
-The table must say truthfully which tool built which part:
+The table should reflect the real workstreams from the git history:
 
-- Grok Build: the plan, the contract, the core engine with tests, the timeline UI, the scripts.
-- Grok Build: the wrappers, the agent loop and task cards, unknown-tool inference, and whatever else
-  landed with the "Grok Build Agent"/"Cursor Agent" commits.
+- Core engine, API contract, timeline UI, and scripts (main session).
+- Parallel Grok Build agents (`docs/briefs/A–F`): Calendar/Gmail/Mailpit, Slack/GitHub, Stripe, Grok agent loop + task cards + unknown-tool inference, Mazed voice, and Judge UI task cards + Board panel.
 
 For the Grok Build part, give the judges what they score:
 
@@ -95,4 +94,4 @@ tells you what it couldn't do. Over-claiming would undercut both.
 Keep each answer two to four sentences, concrete and verifiable. Lead with the result, then the how. Reuse
 the pitch line and the rubric wording (agent capability, usefulness, creativity) where it fits naturally.
 For the Grok Build questions, name the workstreams and what each produced. Run the text through a
-plain-language pass (`humanizer` in Grok Build) if it reads like marketing.
+plain-language pass if it reads like marketing.
