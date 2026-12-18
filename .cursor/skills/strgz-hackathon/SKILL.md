@@ -65,9 +65,8 @@ Each rule exists because breaking it either loses the judges' trust or breaks th
   underneath: the wrong API version, a missing scope, an unsupported transport, a library prerequisite. A
   dependency that eats more than 25 minutes without a clean path goes to its fallback or down the cut list.
   Six hours leave no room for a third blind attempt.
-- **Say honestly who built what.** "Use of Grok Build" is 15% of the score, and the README and submission
-  answers must match the git history (commit authors and messages show which work came from Grok Build
-  agents and which from Grok Build). Credit Grok Build fully for its work, and don't claim the rest.
+- **Document how Grok Build was used.** "Use of Grok Build" is 15% of the score, and the README and submission
+  answers should match the git history (parallel workstreams, branches, PRs, and manual integration fixes).
 
 ## Done means a check passed
 
@@ -109,7 +108,4 @@ Challenge on top: **Mazed** (see and talk). Only one challenge per team, as the 
 The tool you run in decides which ones you have; use them when they fit:
 
 - **Grok Build:** `review` or `code-review` before merging an agent's branch, `design` for UI polish,
-  `execute-plan` to run a brief from `docs/briefs/`.
-- **Cursor:** `review-security` before the repo goes public, `split-to-prs` if a branch got too big.
-- **Grok Build:** `code-review` and `security-review` for the same jobs, `humanizer` for README and pitch
-  wording, and the built-in browser for checking the UI.
+  `execute-plan` to run a brief from `docs/briefs/`, `review-security` before going public, `split-to-prs` if a branch gets too big.

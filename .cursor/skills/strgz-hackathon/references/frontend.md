@@ -92,5 +92,5 @@ Then open `http://localhost:5173/?dev=1` against the running backend, trigger ac
 sat down", and check that the conflict dialog and `Ctrl+Z` behave. `?mock=1` alone is not enough, because
 mock mode can't catch contract drift.
 
-Use the `design` skill (Grok Build) or `design:design-critique` (Grok Build) for a second opinion on
+Use the `design` skill (Grok Build) for a second opinion on
 polish, but keep its suggestions inside the tokens above.
