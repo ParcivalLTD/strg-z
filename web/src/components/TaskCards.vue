@@ -12,56 +12,58 @@ const stepHint = computed(() => {
   if (e.state === 'step' && e.tool) return e.tool
   return 'running…'
 })
+
+function onMove(e: MouseEvent) {
+  const el = e.currentTarget as HTMLElement
+  const r = el.getBoundingClientRect()
+  el.style.setProperty('--mx', `${e.clientX - r.left}px`)
+  el.style.setProperty('--my', `${e.clientY - r.top}px`)
+}
 </script>
 
 <template>
-  <section class="task-cards" aria-label="Task cards">
-    <div class="wrap">
-      <div class="head">
-        <span class="label">task cards</span>
-        <span v-if="!agentReady" class="hint mono">agent offline</span>
-        <span v-else-if="runningN !== null" class="hint mono running">
-          <span class="spinner" />
-          card {{ runningN }} · {{ stepHint }}
-        </span>
-        <span v-else class="hint">click one to run</span>
-      </div>
-      <div class="grid">
-        <button
-          v-for="c in cards"
-          :key="c.n"
-          type="button"
-          class="card"
-          :class="{ running: runningN === c.n, dim: runningN !== null && runningN !== c.n }"
-          :disabled="!agentReady || (agentRunning && runningN !== c.n)"
-          :title="c.prompt"
-          @click="runCard(c.n)"
-        >
-          <span class="num mono">{{ c.n }}</span>
-          <span class="title">{{ c.title }}</span>
-          <span v-if="runningN === c.n" class="spinner" aria-hidden="true" />
-        </button>
-        <div v-if="!cards.length" class="empty mono">loading cards…</div>
-      </div>
+  <section class="task-cards v-border" aria-label="Task cards">
+    <div class="head">
+      <span class="label">task cards</span>
+      <span v-if="!agentReady" class="hint mono">agent offline</span>
+      <span v-else-if="runningN !== null" class="hint mono running">
+        <span class="spinner" />
+        step: {{ stepHint }}
+      </span>
+      <span v-else class="hint">click one to run</span>
+    </div>
+    <div class="grid">
+      <button
+        v-for="c in cards"
+        :key="c.n"
+        type="button"
+        class="card"
+        :class="{ running: runningN === c.n, dim: runningN !== null && runningN !== c.n }"
+        :disabled="!agentReady || (agentRunning && runningN !== c.n)"
+        :title="c.prompt"
+        @pointermove="onMove"
+        @click="runCard(c.n)"
+      >
+        <span class="num mono">{{ c.n }}</span>
+        <span class="title">{{ c.title }}</span>
+        <span v-if="runningN === c.n" class="spinner" aria-hidden="true" />
+      </button>
+      <div v-if="!cards.length" class="empty mono">loading cards…</div>
     </div>
   </section>
 </template>
 
 <style scoped>
 .task-cards {
-  border-bottom: 1px solid var(--line);
-  background: rgba(8, 8, 8, 0.55);
-}
-.wrap {
-  max-width: var(--page);
-  margin: 0 auto;
-  padding: 0.65rem 1.5rem 0.85rem;
+  padding: 0.65rem 0.75rem 0.7rem;
+  background: var(--surface);
+  border-radius: var(--radius-card);
 }
 .head {
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  margin-bottom: 0.55rem;
+  margin-bottom: 0.5rem;
 }
 .hint {
   font-size: 0.72rem;
@@ -71,33 +73,63 @@ const stepHint = computed(() => {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
-  color: var(--text-2);
+  color: var(--green);
 }
 .grid {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 0.45rem;
+  gap: 0.4rem;
 }
 .card {
+  --mx: 50%;
+  --my: 50%;
+  position: relative;
   display: flex;
   align-items: flex-start;
-  gap: 0.45rem;
-  min-height: 3.1rem;
-  padding: 0.5rem 0.55rem;
+  gap: 0.4rem;
+  min-height: 2.85rem;
+  padding: 0.45rem 0.5rem;
   text-align: left;
   color: var(--text);
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 7px;
+  background: var(--surface-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-inner);
   cursor: pointer;
+  overflow: hidden;
+  box-shadow: none;
   transition:
     background var(--dur) var(--ease),
     border-color var(--dur) var(--ease),
     opacity var(--dur) var(--ease);
 }
+.card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: radial-gradient(
+    120px circle at var(--mx) var(--my),
+    rgba(237, 237, 237, 0.22),
+    transparent 55%
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--dur) var(--ease);
+}
+.card:hover:not(:disabled)::before {
+  opacity: 1;
+}
 .card:hover:not(:disabled) {
-  background: var(--surface-2);
-  border-color: var(--line-strong);
+  background: var(--surface-3);
 }
 .card:disabled {
   cursor: not-allowed;
@@ -106,8 +138,11 @@ const stepHint = computed(() => {
   opacity: 0.45;
 }
 .card.running {
-  border-color: rgba(74, 222, 128, 0.35);
-  background: rgba(74, 222, 128, 0.06);
+  border-color: var(--green);
+  background: rgba(0, 210, 148, 0.06);
+}
+.card.running::before {
+  opacity: 0;
 }
 .num {
   font-size: 0.68rem;
@@ -118,7 +153,7 @@ const stepHint = computed(() => {
 .title {
   flex: 1;
   min-width: 0;
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   font-weight: 500;
   line-height: 1.3;
   letter-spacing: -0.01em;
@@ -129,7 +164,7 @@ const stepHint = computed(() => {
 }
 .empty {
   grid-column: 1 / -1;
-  padding: 0.6rem 0;
+  padding: 0.5rem 0;
   font-size: 0.74rem;
   color: var(--text-3);
 }
