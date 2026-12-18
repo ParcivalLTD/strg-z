@@ -6,7 +6,6 @@ import {
   confirm,
   connect,
   demoAct,
-  inEffect,
   reset,
   resolveConflict,
   rewindable,
@@ -24,12 +23,9 @@ import WorldGrid from './components/WorldGrid.vue'
 import AsciiDivider from './components/AsciiDivider.vue'
 import AsciiCounter from './components/AsciiCounter.vue'
 
-/** Second-screen demo world (`?world=1`) — full-viewport grid, no timeline chrome. */
 const worldMode = params.get('world') === '1'
-
 if (flags.stage && !worldMode) document.documentElement.classList.add('stage')
 
-/** Stop being previewed on the scrubber while dragging. */
 const preview = ref<number | null>(null)
 const newestFirst = computed(() => [...actions.value].reverse())
 const previewIds = computed(() => {
@@ -48,7 +44,8 @@ const heldCount = computed(() => actions.value.filter((a) => a.status === 'held'
 const conflictCount = computed(() => actions.value.filter((a) => a.status === 'conflict').length)
 const pad2 = (n: number) => String(n).padStart(2, '0')
 
-/** Requests in flight per row, so buttons can't be double-clicked. */
+const CONNECTED_APPS = ['Calendar', 'Gmail', 'Slack', 'GitHub', 'Stripe', 'Project Board']
+
 const busy = reactive(new Set<number>())
 async function withBusy(id: number, p: () => Promise<unknown>) {
   if (busy.has(id)) return
@@ -60,7 +57,6 @@ async function withBusy(id: number, p: () => Promise<unknown>) {
   }
 }
 
-// Conflict dialog: opens by itself for each conflict; Esc defers it until you click the row.
 const deferred = reactive(new Set<number>())
 const forced = ref<number | null>(null)
 const conflictAction = computed(() => {
@@ -116,20 +112,16 @@ onBeforeUnmount(() => {
     <div class="editorial">
       <div class="editorial-inner">
         <div class="claim">
-          <div class="eyebrow mono">REALITY REWIND PROXY · MCP</div>
-          <p class="headline">
+          <div class="eyebrow mono">MCP UNDO PROXY · REAL APPS</div>
+          <h1 class="headline">
             <strong>Agents that take it back.</strong>
-            <span> Every real-world action logged, held, and verified on rewind.</span>
-          </p>
+            <span> Every action logged, held, and verified on rewind.</span>
+          </h1>
         </div>
         <div class="telemetry mono" aria-label="Action telemetry">
-          <span class="tel c-green"><span class="dot" />{{ pad2(liveCount) }} IN EFFECT</span>
-          <span class="sep">·</span>
-          <span class="tel c-amber"><span class="dot" />{{ pad2(heldCount) }} HELD</span>
-          <span class="sep">·</span>
-          <span class="tel c-red"><span class="dot" />{{ pad2(conflictCount) }} CONFLICT</span>
-          <span class="sep class-sep">·</span>
-          <span class="tel soft">{{ pad2(inEffect.green) }}G {{ pad2(inEffect.amber) }}A {{ pad2(inEffect.red) }}R</span>
+          <span class="tel"><span class="dot c-green" />{{ pad2(liveCount) }} LIVE</span>
+          <span class="tel"><span class="dot c-amber" />{{ pad2(heldCount) }} HELD</span>
+          <span class="tel"><span class="dot c-red" />{{ pad2(conflictCount) }} CONFLICT</span>
         </div>
       </div>
     </div>
@@ -150,24 +142,33 @@ onBeforeUnmount(() => {
               <span class="right">status</span>
             </div>
 
-            <TransitionGroup name="row" tag="div" class="rows" :class="{ none: !actions.length }">
-              <ActionRow
-                v-for="a in newestFirst"
-                :key="a.id"
-                :action="a"
-                :preview="previewIds.has(a.id)"
-                :busy="busy.has(a.id)"
-                @confirm="(approve) => withBusy(a.id, () => confirm(a.id, approve))"
-                @conflict="openConflict(a.id)"
-              />
-            </TransitionGroup>
+            <div v-if="actions.length" class="tape-scroll">
+              <TransitionGroup name="row" tag="div" class="rows">
+                <ActionRow
+                  v-for="a in newestFirst"
+                  :key="a.id"
+                  :action="a"
+                  :preview="previewIds.has(a.id)"
+                  :busy="busy.has(a.id)"
+                  @confirm="(approve) => withBusy(a.id, () => confirm(a.id, approve))"
+                  @conflict="openConflict(a.id)"
+                />
+              </TransitionGroup>
+            </div>
 
-            <div v-if="!actions.length" class="empty">
-              <pre class="empty-ascii mono" aria-hidden="true">STRG+Z</pre>
+            <div v-else class="empty">
+              <div class="empty-mark mono" aria-hidden="true">
+                <span class="cap">Strg</span>
+                <span class="plus">+</span>
+                <span class="cap">Z</span>
+              </div>
               <p class="empty-copy">
                 <strong>Clean slate.</strong>
-                <span> Pick a task card above or speak to Mazed.</span>
+                <span> Run a task card above or speak to Mazed.</span>
               </p>
+              <div class="empty-apps mono" aria-label="Connected services">
+                <span v-for="app in CONNECTED_APPS" :key="app" class="app-pill">{{ app }}</span>
+              </div>
             </div>
           </section>
         </div>
@@ -178,8 +179,6 @@ onBeforeUnmount(() => {
         </aside>
       </div>
     </main>
-
-    <AsciiDivider />
 
     <footer class="dock">
       <div v-if="flags.dev" class="dev">
@@ -210,34 +209,32 @@ onBeforeUnmount(() => {
 .app {
   height: 100%;
   display: grid;
-  grid-template-rows: auto auto auto minmax(0, 1fr) auto auto;
+  grid-template-rows: auto auto auto minmax(0, 1fr) auto;
   min-height: 0;
 }
 
-.editorial {
-  border-bottom: 1px solid transparent;
-}
 .editorial-inner {
   max-width: var(--page);
   margin: 0 auto;
-  padding: 0.55rem 1.25rem 0.35rem;
+  padding: 1.05rem 1.5rem 0.7rem;
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 1.25rem;
+  gap: 1.5rem;
 }
 .eyebrow {
-  font-size: 0.62rem;
-  letter-spacing: 0.06em;
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--eyebrow);
-  margin-bottom: 0.2rem;
+  margin-bottom: 0.3rem;
 }
 .headline {
   margin: 0;
-  font-size: 0.95rem;
-  line-height: 1.35;
-  max-width: 42rem;
+  font-size: 1.38rem;
+  font-weight: 400;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
 }
 .headline strong {
   font-weight: 500;
@@ -248,121 +245,148 @@ onBeforeUnmount(() => {
 }
 .telemetry {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  justify-content: flex-end;
-  gap: 0.35rem 0.45rem;
-  font-size: 0.68rem;
-  letter-spacing: 0.04em;
+  gap: 0.5rem;
+  font-size: 0.7rem;
+  letter-spacing: 0.05em;
   font-variant-numeric: tabular-nums;
-  color: var(--text-2);
   flex: none;
 }
 .tel {
   display: inline-flex;
   align-items: center;
-  gap: 0.3rem;
-}
-.tel.soft {
-  color: var(--text-3);
-}
-.sep {
-  color: var(--text-3);
-}
-.class-sep {
-  margin-left: 0.15rem;
+  gap: 0.38rem;
+  padding: 0.28rem 0.65rem;
+  color: var(--text-2);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
 }
 
 .workspace {
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+}
+.page {
+  width: 100%;
+  max-width: var(--page);
+  margin: 0 auto;
+  padding: 0.6rem 1.5rem 0.85rem;
+  min-height: 0;
+}
+.page.bento {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 390px;
+  gap: 14px;
+  height: 100%;
+  align-items: stretch;
+}
+.col-main {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+}
+.col-side {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+}
+
+@media (max-width: 1024px) {
+  .workspace {
+    overflow-y: auto;
+  }
+  .page.bento {
+    grid-template-columns: 1fr;
+    height: auto;
+  }
+  .col-side {
+    height: auto;
+    order: -1;
+  }
+}
+
+.tape {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+}
+.cols {
+  display: grid;
+  grid-template-columns: 5.2rem 7rem minmax(0, 1fr) 5.2rem 10rem;
+  column-gap: 1rem;
+  padding: 0.65rem 1.15rem 0.5rem;
+  border-bottom: 1px solid var(--line);
+  flex: none;
+}
+.cols .right {
+  text-align: right;
+}
+.tape-scroll {
+  flex: 1;
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
   scrollbar-width: thin;
   scrollbar-color: var(--surface-3) transparent;
 }
-.page {
-  max-width: var(--page);
-  margin: 0 auto;
-  padding: 0.35rem 1.25rem 0.5rem;
-}
-.page.bento {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 380px;
-  gap: 12px;
-  align-items: start;
-}
-.col-main {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  min-width: 0;
-}
-.col-side {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  min-width: 0;
-  position: sticky;
-  top: 0.35rem;
-  max-height: calc(100vh - 12rem);
-}
-.services {
-  flex: 1;
-  min-height: 0;
-  max-height: 100%;
-}
-
-@media (max-width: 1024px) {
-  .page.bento {
-    grid-template-columns: 1fr;
-  }
-  .col-side {
-    position: static;
-    max-height: none;
-    order: -1;
-  }
-}
-
-.tape {
-  background: var(--surface);
-  border-radius: var(--radius-card);
-  overflow: hidden;
-  min-height: 8rem;
-}
-.cols {
-  display: grid;
-  grid-template-columns: 5.2rem 7rem minmax(0, 1fr) 5.2rem 10rem;
-  column-gap: 1rem;
-  padding: 0.55rem 1rem 0.4rem;
-}
-.cols .right {
-  text-align: right;
-}
 .rows {
   position: relative;
-}
-.rows.none {
-  display: none;
 }
 .rows > :last-child {
   border-bottom: 0;
 }
+
 .empty {
-  display: grid;
-  place-items: center;
-  gap: 0.65rem;
-  padding: 3.5rem 1rem;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  padding: 2rem 1.5rem;
   text-align: center;
+  background: radial-gradient(60% 55% at 50% 45%, rgba(237, 237, 237, 0.025), transparent 75%);
 }
-.empty-ascii {
-  margin: 0;
-  font-size: 1.1rem;
-  letter-spacing: 0.35em;
+.empty-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+.empty-mark .cap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.6rem;
+  height: 2.3rem;
+  padding: 0 0.75rem;
+  font-size: 0.9rem;
+  font-weight: 500;
+  color: var(--text);
+  background: var(--surface-2);
+  border: 1px solid var(--line-strong);
+  border-bottom-width: 2px;
+  border-radius: 7px;
+}
+.empty-mark .plus {
+  font-size: 0.85rem;
   color: var(--text-3);
 }
 .empty-copy {
   margin: 0;
-  font-size: 0.92rem;
+  font-size: 1.05rem;
+  letter-spacing: -0.01em;
 }
 .empty-copy strong {
   font-weight: 500;
@@ -371,10 +395,25 @@ onBeforeUnmount(() => {
 .empty-copy span {
   color: var(--text-2);
 }
+.empty-apps {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.4rem;
+  margin-top: 0.2rem;
+}
+.app-pill {
+  font-size: 0.68rem;
+  padding: 0.2rem 0.6rem;
+  color: var(--text-3);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+}
 
 .dock {
   position: relative;
-  padding: 0 1.25rem 0.75rem;
+  padding: 0 1.5rem 1rem;
 }
 .dock-inner {
   max-width: var(--page);
@@ -382,7 +421,7 @@ onBeforeUnmount(() => {
 }
 .dev {
   max-width: var(--page);
-  margin: 0 auto 0.45rem;
+  margin: 0 auto 0.5rem;
   display: flex;
   align-items: center;
   gap: 0.45rem;
@@ -402,13 +441,12 @@ onBeforeUnmount(() => {
   transform: translateX(-50%);
   z-index: 60;
   max-width: min(40rem, calc(100vw - 2rem));
-  padding: 0.45rem 0.8rem;
-  font-size: 0.76rem;
+  padding: 0.45rem 0.85rem;
+  font-size: 0.78rem;
   color: var(--text);
   background: var(--surface-2);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-inner);
-  box-shadow: none;
 }
 .toast.error {
   color: var(--red);
@@ -442,16 +480,23 @@ onBeforeUnmount(() => {
   display: none;
 }
 
+:root.stage .editorial-inner {
+  padding: 0.45rem 1.25rem 0.35rem;
+}
+:root.stage .headline {
+  font-size: 1.05rem;
+}
+:root.stage .headline span {
+  display: none;
+}
+:root.stage .page.bento {
+  grid-template-columns: minmax(0, 1fr) 340px;
+}
 :root.stage .cols {
   grid-template-columns: 5.2rem 2.1rem minmax(0, 1fr) 1rem 10rem;
 }
 :root.stage .cols span:nth-child(2),
 :root.stage .cols span:nth-child(4) {
   visibility: hidden;
-}
-:root.stage .editorial .headline span,
-:root.stage .telemetry .soft,
-:root.stage .class-sep {
-  display: none;
 }
 </style>

@@ -224,10 +224,10 @@ const progressPct = computed(() => {
 
 <style scoped>
 .scrubber {
-  --inset: 18px;
+  --inset: 22px;
   max-width: var(--page);
   margin: 0 auto;
-  padding: 0.7rem 1rem 0.75rem;
+  padding: 0.9rem 1.25rem 0.9rem;
   background: var(--surface);
   border-radius: var(--radius-card);
   user-select: none;
@@ -237,7 +237,7 @@ const progressPct = computed(() => {
   display: flex;
   align-items: center;
   gap: 1rem;
-  margin-bottom: 0.35rem;
+  margin-bottom: 0.45rem;
 }
 .status {
   margin: 0;
@@ -245,7 +245,8 @@ const progressPct = computed(() => {
   align-items: baseline;
   flex-wrap: wrap;
   gap: 0.35rem 0.55rem;
-  font-size: 0.82rem;
+  font-size: 0.92rem;
+  letter-spacing: -0.01em;
   font-variant-numeric: tabular-nums;
 }
 .status strong {
@@ -285,9 +286,9 @@ const progressPct = computed(() => {
 .rewind-span {
   position: absolute;
   top: 50%;
-  height: 2px;
+  height: 3px;
   transform: translateY(-50%);
-  border-radius: 1px;
+  border-radius: 2px;
 }
 .rail {
   left: var(--inset);
@@ -363,13 +364,13 @@ const progressPct = computed(() => {
   position: absolute;
   top: 50%;
   left: calc(var(--inset) + (100% - 2 * var(--inset)) * var(--p));
-  width: 1.55rem;
-  height: 1.55rem;
+  width: 1.15rem;
+  height: 2.15rem;
   transform: translate(-50%, -50%);
   display: grid;
   place-items: center;
   background: var(--text);
-  border-radius: var(--radius-pill);
+  border-radius: 6px;
   box-shadow: none;
   cursor: grab;
   transition:
@@ -390,16 +391,17 @@ const progressPct = computed(() => {
 .busy .handle,
 .handle[aria-disabled='true'] {
   background: var(--surface-3);
+  border: 1px solid var(--line-strong);
   cursor: not-allowed;
 }
 .busy .handle {
   cursor: progress;
 }
 .grip {
-  width: 8px;
-  height: 8px;
-  border-left: 1.5px solid rgba(13, 13, 15, 0.5);
-  border-right: 1.5px solid rgba(13, 13, 15, 0.5);
+  width: 5px;
+  height: 0.85rem;
+  border-left: 1.5px solid rgba(13, 13, 15, 0.45);
+  border-right: 1.5px solid rgba(13, 13, 15, 0.45);
 }
 .bubble {
   position: absolute;
