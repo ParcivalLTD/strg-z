@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import type { Action } from '../api'
 import { now } from '../timeline'
 import ServiceGlyph from './ServiceGlyph.vue'
@@ -21,11 +21,13 @@ const STATUS: Record<string, string> = {
   pending: 'needs you',
   blocked: 'blocked',
   undoing: 'undoing',
-  undone: 'undone',
+  undone: 'undone ✓',
   compensated: 'compensated',
   conflict: 'conflict',
   failed: 'failed',
 }
+
+const SCRAMBLE = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789·+#@'
 
 const a = computed(() => props.action)
 const time = computed(() => {
@@ -43,12 +45,69 @@ const countdown = computed(() => {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 })
 
-/** Verify line: only meaningful once a rewind re-read happened. */
 const verify = computed(() => {
   const v = a.value.verify
   if (!v) return null
   if (v.ok) return { ok: true, text: '' }
   return { ok: false, text: v.diff || 're-read disagrees' }
+})
+
+const statusText = computed(() => {
+  if (a.value.status === 'conflict') return 'conflict · resolve'
+  return STATUS[a.value.status] ?? a.value.status
+})
+
+const displayStatus = ref(statusText.value)
+let scrambleTimer: ReturnType<typeof setInterval> | undefined
+let scrambleEnd: ReturnType<typeof setTimeout> | undefined
+
+function scrambleTo(target: string) {
+  clearInterval(scrambleTimer)
+  clearTimeout(scrambleEnd)
+  const reduce =
+    typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  if (reduce) {
+    displayStatus.value = target
+    return
+  }
+  const len = Math.max(target.length, 6)
+  const started = performance.now()
+  scrambleTimer = setInterval(() => {
+    const t = Math.min(1, (performance.now() - started) / 240)
+    let out = ''
+    for (let i = 0; i < len; i++) {
+      if (i < target.length && t > i / len) out += target[i]
+      else out += SCRAMBLE[(Math.random() * SCRAMBLE.length) | 0]
+    }
+    displayStatus.value = out.slice(0, target.length || len)
+  }, 24)
+  scrambleEnd = setTimeout(() => {
+    clearInterval(scrambleTimer)
+    displayStatus.value = target
+  }, 240)
+}
+
+watch(
+  () => a.value.status,
+  (next, prev) => {
+    const target = statusText.value
+    if (
+      next === 'undoing' ||
+      next === 'undone' ||
+      next === 'compensated' ||
+      prev === 'undoing'
+    ) {
+      scrambleTo(target)
+    } else {
+      displayStatus.value = target
+    }
+  },
+  { immediate: true },
+)
+
+onBeforeUnmount(() => {
+  clearInterval(scrambleTimer)
+  clearTimeout(scrambleEnd)
 })
 </script>
 
@@ -64,7 +123,9 @@ const verify = computed(() => {
     <div class="time mono">{{ time }}</div>
 
     <div class="service">
-      <ServiceGlyph :service="a.service" />
+      <span class="glyph-well">
+        <ServiceGlyph :service="a.service" />
+      </span>
       <span class="service-name">{{ serviceLabel }}</span>
     </div>
 
@@ -100,12 +161,12 @@ const verify = computed(() => {
         title="Open the conflict"
         @click="emit('conflict')"
       >
-        conflict · resolve
+        {{ displayStatus }}
       </button>
       <span v-else class="badge mono">
         <span v-if="a.status === 'undoing'" class="spinner" />
         <span v-else-if="a.status === 'done'" class="dot" :class="'c-' + a.colour" />
-        {{ STATUS[a.status] ?? a.status }}
+        {{ displayStatus }}
         <span v-if="countdown" class="countdown">{{ countdown }}</span>
       </span>
     </div>
@@ -116,33 +177,32 @@ const verify = computed(() => {
 .row {
   position: relative;
   display: grid;
-  grid-template-columns: 5.4rem 7.2rem minmax(0, 1fr) 5.6rem 10.5rem;
+  grid-template-columns: 5.2rem 7rem minmax(0, 1fr) 5.2rem 10rem;
   align-items: start;
-  column-gap: 1.25rem;
-  padding: 0.85rem 1.25rem;
+  column-gap: 1rem;
+  padding: 0.7rem 1rem;
   border-bottom: 1px solid var(--line);
   transition:
     opacity var(--dur) var(--ease),
     background var(--dur) var(--ease);
 }
 .row::before {
-  /* left accent while something is happening to this row */
   content: '';
   position: absolute;
   left: 0;
-  top: 0.6rem;
-  bottom: 0.6rem;
+  top: 0.55rem;
+  bottom: 0.55rem;
   width: 2px;
-  border-radius: 2px;
+  border-radius: 1px;
   background: transparent;
   transition: background var(--dur) var(--ease);
 }
 .row:hover {
-  background: rgba(255, 255, 255, 0.015);
+  background: rgba(237, 237, 237, 0.02);
 }
 .time {
-  padding-top: 0.12rem;
-  font-size: 0.78rem;
+  padding-top: 0.35rem;
+  font-size: 0.74rem;
   color: var(--text-3);
   font-variant-numeric: tabular-nums;
 }
@@ -150,10 +210,20 @@ const verify = computed(() => {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  padding-top: 0.08rem;
-  font-size: 0.82rem;
+  padding-top: 0.05rem;
+  font-size: 0.8rem;
   color: var(--text-2);
   min-width: 0;
+}
+.glyph-well {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  background: var(--surface-2);
+  border-radius: var(--radius-inner);
+  border: 1px solid var(--line);
 }
 .service-name {
   overflow: hidden;
@@ -170,14 +240,13 @@ const verify = computed(() => {
   min-width: 0;
 }
 .title {
-  font-size: 0.95rem;
+  font-size: 0.92rem;
   font-weight: 500;
   color: var(--text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   min-width: 0;
-  /* strike line fades in rather than popping */
   text-decoration-line: line-through;
   text-decoration-thickness: 1.5px;
   text-decoration-color: transparent;
@@ -187,10 +256,10 @@ const verify = computed(() => {
 }
 .will-undo {
   flex: none;
-  font-size: 0.7rem;
+  font-size: 0.68rem;
   color: var(--text);
   padding: 0.05rem 0.4rem;
-  border: 1px dashed rgba(255, 255, 255, 0.35);
+  border: 1px dashed var(--line-strong);
   border-radius: 4px;
 }
 .sub {
@@ -199,23 +268,23 @@ const verify = computed(() => {
   align-items: baseline;
   column-gap: 1rem;
   row-gap: 0.1rem;
-  margin-top: 0.2rem;
+  margin-top: 0.15rem;
   min-width: 0;
 }
 .undo {
-  font-size: 0.76rem;
+  font-size: 0.74rem;
   color: var(--text-2);
 }
 .undo.none {
   color: var(--text-3);
 }
 .note {
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   color: var(--text-3);
 }
 .verify {
-  margin-top: 0.3rem;
-  font-size: 0.74rem;
+  margin-top: 0.25rem;
+  font-size: 0.72rem;
   color: var(--text-2);
 }
 .verify .tick {
@@ -227,13 +296,13 @@ const verify = computed(() => {
 .decide {
   display: flex;
   gap: 0.5rem;
-  margin-top: 0.55rem;
+  margin-top: 0.5rem;
 }
 .klass {
   display: flex;
   align-items: center;
-  gap: 0.45rem;
-  padding-top: 0.2rem;
+  gap: 0.4rem;
+  padding-top: 0.35rem;
 }
 .klass .label {
   color: inherit;
@@ -246,27 +315,26 @@ const verify = computed(() => {
 .badge {
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
-  height: 1.5rem;
+  gap: 0.35rem;
+  min-height: 1.45rem;
   padding: 0 0.55rem;
-  font-size: 0.72rem;
+  font-size: 0.7rem;
   white-space: nowrap;
   color: var(--text);
-  background: rgba(255, 255, 255, 0.07);
+  background: var(--surface-3);
   border: 1px solid transparent;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
+  box-shadow: none;
   transition:
     color var(--dur) var(--ease),
     background var(--dur) var(--ease),
-    border-color var(--dur) var(--ease),
-    box-shadow var(--dur) var(--ease);
+    border-color var(--dur) var(--ease);
 }
 .countdown {
   font-variant-numeric: tabular-nums;
   color: var(--text);
 }
 
-/* --- status styles (docs/api.md status table) --- */
 .st-held .badge {
   background: transparent;
   border-color: var(--line-strong);
@@ -274,7 +342,7 @@ const verify = computed(() => {
 }
 .st-pending .badge {
   background: transparent;
-  border-color: rgba(248, 113, 113, 0.5);
+  border-color: rgba(251, 44, 54, 0.5);
   color: var(--red);
   animation: pulse 1.6s ease-in-out infinite;
 }
@@ -287,7 +355,7 @@ const verify = computed(() => {
   text-decoration: line-through;
 }
 .st-undoing {
-  background: rgba(255, 255, 255, 0.025);
+  background: rgba(237, 237, 237, 0.02);
 }
 .st-undoing::before {
   background: var(--text);
@@ -314,23 +382,21 @@ const verify = computed(() => {
 .st-conflict .badge {
   cursor: pointer;
   background: transparent;
-  border-color: rgba(251, 191, 36, 0.6);
+  border-color: rgba(252, 187, 0, 0.55);
   color: var(--amber);
-  box-shadow: 0 0 0 3px var(--amber-soft);
 }
 .st-conflict::before {
   background: var(--amber);
 }
 .st-failed .badge {
   background: transparent;
-  border-color: rgba(248, 113, 113, 0.5);
+  border-color: rgba(251, 44, 54, 0.5);
   color: var(--red);
 }
 .st-failed::before {
   background: var(--red);
 }
 
-/* struck rows stay visible so you can see what was undone */
 .struck {
   opacity: 0.5;
 }
@@ -346,27 +412,25 @@ const verify = computed(() => {
   opacity: 0.85;
 }
 
-/* scrubber preview: this row would be undone on release */
 .preview {
   opacity: 0.55;
 }
 .preview .title {
-  text-decoration-color: rgba(255, 255, 255, 0.35);
+  text-decoration-color: rgba(237, 237, 237, 0.35);
 }
 
 @keyframes pulse {
   50% {
-    box-shadow: 0 0 0 4px var(--red-soft);
+    border-color: rgba(251, 44, 54, 0.85);
   }
 }
 
-/* projector: fewer details per row */
 :root.stage .row:not(.st-compensated):not(.st-conflict) .note,
 :root.stage .service-name,
 :root.stage .klass .label {
   display: none;
 }
 :root.stage .row {
-  grid-template-columns: 5.4rem 1.5rem minmax(0, 1fr) 1rem 10.5rem;
+  grid-template-columns: 5.2rem 2.1rem minmax(0, 1fr) 1rem 10rem;
 }
 </style>

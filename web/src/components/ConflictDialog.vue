@@ -40,7 +40,8 @@ function onKey(e: KeyboardEvent) {
 <template>
   <Transition name="dlg">
     <div v-if="action" class="backdrop" @keydown="onKey" @click.self="emit('close')">
-      <div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="conflict-q">
+      <div class="dialog v-border" role="alertdialog" aria-modal="true" aria-labelledby="conflict-q">
+        <div class="accent" aria-hidden="true" />
         <div class="head">
           <span class="ring" />
           <span class="label">conflict · #{{ action.id }}</span>
@@ -62,7 +63,7 @@ function onKey(e: KeyboardEvent) {
 
         <div class="buttons">
           <span class="esc"><span class="kbd">Esc</span> decide later</span>
-          <button class="btn danger" :disabled="busy" @click="emit('choose', 'overwrite')">Overwrite</button>
+          <button class="btn ghost" :disabled="busy" @click="emit('choose', 'overwrite')">Overwrite</button>
           <button ref="keepBtn" class="btn primary" :disabled="busy" @click="emit('choose', 'keep')">
             Keep their change
           </button>
@@ -80,18 +81,24 @@ function onKey(e: KeyboardEvent) {
   display: grid;
   place-items: center;
   padding: 2rem;
-  background: rgba(0, 0, 0, 0.62);
-  backdrop-filter: blur(3px);
+  background: rgba(13, 13, 15, 0.72);
 }
 .dialog {
+  position: relative;
   width: min(36rem, 100%);
-  padding: 1.4rem 1.5rem 1.25rem;
+  padding: 1.35rem 1.4rem 1.2rem;
   background: var(--surface);
-  border: 1px solid var(--line-strong);
-  border-radius: 12px;
-  box-shadow:
-    0 0 0 1px rgba(251, 191, 36, 0.12),
-    0 24px 64px rgba(0, 0, 0, 0.7);
+  border-radius: var(--radius-card);
+  box-shadow: none;
+  overflow: hidden;
+}
+.accent {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 1px;
+  background: var(--amber);
 }
 .head {
   display: flex;
@@ -102,20 +109,19 @@ function onKey(e: KeyboardEvent) {
   color: var(--amber);
 }
 .ring {
-  width: 0.6rem;
-  height: 0.6rem;
+  width: 0.55rem;
+  height: 0.55rem;
   border-radius: 50%;
   border: 1.5px solid var(--amber);
-  box-shadow: 0 0 0 3px var(--amber-soft);
 }
 .what {
-  margin: 0.9rem 0 0.2rem;
+  margin: 0.85rem 0 0.2rem;
   font-size: 0.85rem;
   color: var(--text-2);
 }
 .q {
   margin: 0;
-  font-size: 1.15rem;
+  font-size: 1.1rem;
   font-weight: 500;
   line-height: 1.35;
   letter-spacing: -0.01em;
@@ -123,37 +129,37 @@ function onKey(e: KeyboardEvent) {
 .compare {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 0.75rem;
-  margin-top: 1.1rem;
+  gap: 0.65rem;
+  margin-top: 1rem;
 }
 .side {
   min-width: 0;
-  padding: 0.7rem 0.8rem;
-  background: #0a0a0a;
+  padding: 0.65rem 0.75rem;
+  background: var(--bg);
   border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-radius: var(--radius-inner);
 }
 .side.now {
-  border-color: rgba(251, 191, 36, 0.3);
+  border-color: rgba(252, 187, 0, 0.35);
 }
 pre {
-  margin: 0.4rem 0 0;
-  font-size: 0.78rem;
+  margin: 0.35rem 0 0;
+  font-size: 0.76rem;
   line-height: 1.5;
   color: var(--text);
   white-space: pre-wrap;
   word-break: break-word;
 }
 .diff {
-  margin: 0.8rem 0 0;
-  font-size: 0.78rem;
+  margin: 0.75rem 0 0;
+  font-size: 0.76rem;
   color: var(--red);
 }
 .buttons {
   display: flex;
   align-items: center;
-  gap: 0.6rem;
-  margin-top: 1.4rem;
+  gap: 0.55rem;
+  margin-top: 1.25rem;
 }
 .esc {
   margin-right: auto;
@@ -178,6 +184,6 @@ pre {
 }
 .dlg-enter-from .dialog,
 .dlg-leave-to .dialog {
-  transform: translateY(6px) scale(0.985);
+  transform: translateY(6px);
 }
 </style>

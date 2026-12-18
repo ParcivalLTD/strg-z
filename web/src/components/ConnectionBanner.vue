@@ -80,8 +80,9 @@ onBeforeUnmount(() => {
   font-size: 0.78rem;
   letter-spacing: 0.04em;
   color: var(--text);
-  background: var(--surface-2);
+  background: var(--surface-3);
   border-bottom: 1px solid var(--line-strong);
+  box-shadow: none;
 }
 .banner-enter-active,
 .banner-leave-active {

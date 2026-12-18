@@ -32,6 +32,31 @@ const willUndo = computed(() =>
   preview.value === null ? 0 : actions.value.slice(preview.value).filter(rewindable).length,
 )
 
+const liveCount = computed(() => actions.value.filter(rewindable).length)
+
+const statusStrong = computed(() => {
+  if (busy.value) {
+    const { done, total } = rewindProgress.value
+    return `Rewinding ${done} of ${total}…`
+  }
+  if (preview.value !== null) {
+    const k = willUndo.value
+    if (k === 0) return 'Nothing to undo here.'
+    return `Release to undo ${k} action${k === 1 ? '' : 's'}.`
+  }
+  if (n.value === 0) return 'No actions yet.'
+  return `${liveCount.value} action${liveCount.value === 1 ? '' : 's'} in effect.`
+})
+
+const statusMuted = computed(() => {
+  if (busy.value) return 'Re-reading each service.'
+  if (preview.value !== null) return 'Newest first, verified by re-read.'
+  if (n.value === 0) return 'Pick a task card or speak to Mazed.'
+  return 'Drag left or press Ctrl+Z to rewind.'
+})
+
+const ariaStatus = computed(() => `${statusStrong.value} ${statusMuted.value}`)
+
 function stopAt(clientX: number) {
   const el = track.value
   if (!el) return 0
@@ -59,7 +84,6 @@ function onPointerUp(e: PointerEvent) {
   track.value?.releasePointerCapture(e.pointerId)
   commit()
 }
-// A drag that ends without pointerup (capture lost, window blur) previews nothing and rewinds nothing.
 function onPointerCancel() {
   if (!dragging.value) return
   dragging.value = false
@@ -95,7 +119,6 @@ function onKey(e: KeyboardEvent) {
   e.preventDefault()
   next = Math.max(0, Math.min(position.value, next))
   preview.value = next === position.value ? null : next
-  // Arrow keys rewind on their own once you stop pressing.
   clearTimeout(keyTimer)
   if (preview.value !== null) keyTimer = setTimeout(commit, 900)
 }
@@ -108,19 +131,6 @@ function onBlur() {
 
 onBeforeUnmount(() => clearTimeout(keyTimer))
 
-const status = computed(() => {
-  if (busy.value) {
-    const { done, total } = rewindProgress.value
-    return `Rewinding ${done} / ${total}`
-  }
-  if (preview.value !== null) {
-    const k = willUndo.value
-    return k === 0 ? 'Nothing to undo here' : `Release to undo ${k} action${k === 1 ? '' : 's'}`
-  }
-  if (n.value === 0) return 'No actions yet'
-  const live = actions.value.filter(rewindable).length
-  return `${live} of ${n.value} in effect`
-})
 const progressPct = computed(() => {
   const { done, total } = rewindProgress.value
   return total === 0 ? 0 : done / total
@@ -128,13 +138,13 @@ const progressPct = computed(() => {
 </script>
 
 <template>
-  <div class="scrubber" :class="{ busy, dragging, previewing: preview !== null }">
+  <div class="scrubber v-border" :class="{ busy, dragging, previewing: preview !== null }">
     <div class="meta">
-      <span class="label">timeline</span>
-      <span class="status mono" aria-live="polite">
+      <p class="status" aria-live="polite">
         <span v-if="busy" class="spinner" />
-        {{ status }}
-      </span>
+        <strong>{{ statusStrong }}</strong>
+        <span class="muted">{{ statusMuted }}</span>
+      </p>
       <span class="hints">
         <span class="kbd">←</span><span class="kbd">→</span>
         <span class="hint-text">one stop</span>
@@ -194,7 +204,7 @@ const progressPct = computed(() => {
         :aria-valuemin="0"
         :aria-valuemax="n"
         :aria-valuenow="handleStop"
-        :aria-valuetext="status"
+        :aria-valuetext="ariaStatus"
         :aria-disabled="busy || position === 0"
         :style="{ '--p': pct(handleStop) }"
         @keydown="onKey"
@@ -217,25 +227,33 @@ const progressPct = computed(() => {
   --inset: 18px;
   max-width: var(--page);
   margin: 0 auto;
-  padding: 0.75rem 1.5rem 0.9rem;
+  padding: 0.7rem 1rem 0.75rem;
+  background: var(--surface);
+  border-radius: var(--radius-card);
   user-select: none;
+  box-shadow: none;
 }
 .meta {
   display: flex;
   align-items: center;
   gap: 1rem;
-  margin-bottom: 0.4rem;
+  margin-bottom: 0.35rem;
 }
 .status {
+  margin: 0;
   display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  font-size: 0.8rem;
-  color: var(--text);
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.55rem;
+  font-size: 0.82rem;
   font-variant-numeric: tabular-nums;
 }
-.previewing .status {
+.status strong {
+  font-weight: 500;
   color: var(--text);
+}
+.status .muted {
+  color: var(--text-2);
 }
 .hints {
   margin-left: auto;
@@ -245,7 +263,7 @@ const progressPct = computed(() => {
 }
 .hint-text {
   margin: 0 0.75rem 0 0.3rem;
-  font-size: 0.74rem;
+  font-size: 0.72rem;
   color: var(--text-3);
 }
 .hint-text:last-child {
@@ -254,14 +272,13 @@ const progressPct = computed(() => {
 
 .track {
   position: relative;
-  height: 3.25rem;
+  height: 3rem;
   cursor: pointer;
   touch-action: none;
 }
 .busy .track {
   cursor: progress;
 }
-/* x position for a fraction --p of the track, inside the inset */
 .rail,
 .fill,
 .undo-span,
@@ -270,7 +287,7 @@ const progressPct = computed(() => {
   top: 50%;
   height: 2px;
   transform: translateY(-50%);
-  border-radius: 2px;
+  border-radius: 1px;
 }
 .rail {
   left: var(--inset);
@@ -291,12 +308,12 @@ const progressPct = computed(() => {
   width: calc((100% - 2 * var(--inset)) * (var(--b) - var(--a)));
   height: 0;
   background: none;
-  border-top: 2px dashed rgba(255, 255, 255, 0.4);
+  border-top: 2px dashed rgba(237, 237, 237, 0.4);
 }
 .rewind-span {
   left: calc(var(--inset) + (100% - 2 * var(--inset)) * var(--a));
   width: calc((100% - 2 * var(--inset)) * (var(--b) - var(--a)));
-  background: rgba(255, 255, 255, 0.12);
+  background: rgba(237, 237, 237, 0.12);
   overflow: hidden;
 }
 .rewind-fill {
@@ -332,8 +349,8 @@ const progressPct = computed(() => {
   height: 0.55rem;
 }
 .tick.origin {
-  width: 0.55rem;
-  height: 0.55rem;
+  width: 0.5rem;
+  height: 0.5rem;
   border-radius: 2px;
   background: var(--bg);
   border: 1px solid var(--text-3);
@@ -346,65 +363,56 @@ const progressPct = computed(() => {
   position: absolute;
   top: 50%;
   left: calc(var(--inset) + (100% - 2 * var(--inset)) * var(--p));
-  width: 1.4rem;
-  height: 2.3rem;
+  width: 1.55rem;
+  height: 1.55rem;
   transform: translate(-50%, -50%);
   display: grid;
   place-items: center;
   background: var(--text);
-  border-radius: 7px;
-  box-shadow:
-    0 0 0 4px rgba(255, 255, 255, 0.07),
-    0 6px 18px rgba(0, 0, 0, 0.6);
+  border-radius: var(--radius-pill);
+  box-shadow: none;
   cursor: grab;
   transition:
     left 180ms var(--ease),
     background var(--dur) var(--ease),
-    box-shadow var(--dur) var(--ease),
     transform var(--dur) var(--ease);
   outline: none;
 }
 .handle:focus-visible {
   outline: 2px solid rgba(237, 237, 237, 0.85);
   outline-offset: 3px;
-  box-shadow:
-    0 0 0 4px rgba(255, 255, 255, 0.22),
-    0 6px 18px rgba(0, 0, 0, 0.6);
 }
 .dragging .handle {
   cursor: grabbing;
   transform: translate(-50%, -50%) scale(1.06);
-  box-shadow:
-    0 0 0 6px rgba(255, 255, 255, 0.12),
-    0 6px 18px rgba(0, 0, 0, 0.6);
   transition-duration: 80ms;
 }
 .busy .handle,
 .handle[aria-disabled='true'] {
-  background: #3a3a3a;
+  background: var(--surface-3);
   cursor: not-allowed;
 }
 .busy .handle {
   cursor: progress;
 }
 .grip {
-  width: 6px;
-  height: 0.85rem;
-  border-left: 1.5px solid rgba(0, 0, 0, 0.45);
-  border-right: 1.5px solid rgba(0, 0, 0, 0.45);
+  width: 8px;
+  height: 8px;
+  border-left: 1.5px solid rgba(13, 13, 15, 0.5);
+  border-right: 1.5px solid rgba(13, 13, 15, 0.5);
 }
 .bubble {
   position: absolute;
-  bottom: calc(100% + 0.45rem);
+  bottom: calc(100% + 0.4rem);
   left: 50%;
   transform: translateX(-50%);
   padding: 0.1rem 0.45rem;
-  font-size: 0.74rem;
+  font-size: 0.72rem;
   white-space: nowrap;
-  color: var(--text);
-  background: var(--surface-2);
-  border: 1px solid var(--line-strong);
-  border-radius: 5px;
+  color: var(--ink);
+  background: var(--text);
+  border-radius: var(--radius-pill);
+  box-shadow: none;
 }
 
 .ends {
@@ -414,7 +422,7 @@ const progressPct = computed(() => {
 }
 .end-label {
   font-family: var(--font-mono);
-  font-size: 0.66rem;
+  font-size: 0.64rem;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--text-3);
