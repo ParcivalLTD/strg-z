@@ -2,6 +2,8 @@
 
 Undo for AI agents acting in real apps.
 
+**▶ [Watch the launch film](docs/assets/strgz-launch-film.mp4)** (1:55, narrated)
+
 [Architecture](#architecture) · [Run it](#run-it) · [How it was built](#how-it-was-built) ·
 [Task cards](docs/task-cards.md) · [API contract](docs/api.md)
 
