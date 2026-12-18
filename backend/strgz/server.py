@@ -21,7 +21,7 @@ from .engine import Engine, UndoMiddleware, current_agent
 from .journal import Bus, Journal, now_iso, public
 
 # Real wrappers are added here as they land; each is skipped until its credentials are in .env.
-SERVICES = ["calendar", "gmail", "slack", "github", "stripe_"]
+SERVICES = ["calendar", "gmail", "mailpit", "slack", "github", "stripe_"]
 
 INSTRUCTIONS = (
     "Every tool call goes through Strg+Z, an undo layer. Act normally; the user can rewind anything. "
