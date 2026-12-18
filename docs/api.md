@@ -51,8 +51,8 @@ One row in the append-only journal. The UI upserts by `id`.
 | POST | `/api/confirm/{id}` | `{ "approve": true }` | answers a `pending` red action, returns Action |
 | POST | `/api/demo/act` | `{ "kind": "event" \| "post" \| "payment" \| "email" \| "card" }` | creates an action on the in-memory demo service (works with no credentials); `card` adds a card on the project board, a tool with no hand-written undo |
 | POST | `/api/reset` | | clears the journal, demo service and board; broadcasts `reset` |
-| GET  | `/api/agent/cards` | | `{ "cards": [{ "n", "title", "prompt" }], "ready": bool }` from `docs/task-cards.md`; `ready` is false without `XAI_API_KEY` |
-| POST | `/api/agent/run` | `{ "card": 4 }` or `{ "text": "..." }`, optional `"wait": true` | Grok runs the card (or text) through the proxy as agent `grok-loop`. Returns `{ "run", "card", "state": "started", "text" }` at once, or with `wait` the finished run `{ ..., "state": "finished", "steps": [{ "tool", "args", "ok", "result" }], "reply" }`. 503 without `XAI_API_KEY` |
+| GET  | `/api/agent/cards` | | `{ "cards": [{ "n", "title", "prompt" }], "ready": bool }` from `docs/task-cards.md`; `ready` is true with `XAI_API_KEY` or with `STRGZ_USE_GROK_CLI=1` and a signed-in `grok` CLI |
+| POST | `/api/agent/run` | `{ "card": 4 }` or `{ "text": "..." }`, optional `"wait": true` | Grok runs the card (or text) through the proxy as agent `grok-loop` (API key, or signed-in Grok CLI when `STRGZ_USE_GROK_CLI=1`). Returns `{ "run", "card", "state": "started", "text" }` at once, or with `wait` the finished run `{ ..., "state": "finished", "steps": [{ "tool", "args", "ok", "result" }], "reply" }`. On the CLI path, `steps` are rebuilt from journal rows for that run. 503 without `XAI_API_KEY` and without the CLI fallback |
 | POST | `/api/voice/token` | | `{ "url", "token", "room": "strgz-demo" }` — signed LiveKit JWT for the Mazed call panel. 503 if LiveKit env is missing |
 | GET  | `/api/board` | | `{ "columns": ["To do", "Doing", "Done"], "cards": [{ "card_id", "title", "column" }] }` live project board (unknown third-party tool). 404 if `STRGZ_BOARD=0` |
 
