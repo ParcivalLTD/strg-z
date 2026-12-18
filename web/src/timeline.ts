@@ -1,0 +1,143 @@
+// Timeline state: the journal mirrored from the backend, plus rewind progress.
+import { computed, reactive, ref, shallowRef } from 'vue'
+import { api, type Action, type Colour, type ConflictChoice, type ConnState, type DemoKind } from './api'
+
+/** Rows a rewind acts on (contract: "status is done or held"). */
+export const rewindable = (a: Action) => a.status === 'done' || a.status === 'held'
+
+const byId = reactive(new Map<number, Action>())
+export const conn = ref<ConnState>('connecting')
+/** server clock minus local clock, so countdowns follow `hold_until` on the server's clock */
+const skew = ref(0)
+export const now = ref(Date.now())
+setInterval(() => (now.value = Date.now() + skew.value), 250)
+
+export const toast = shallowRef<{ text: string; kind: 'info' | 'error'; key: number } | null>(null)
+let toastTimer: ReturnType<typeof setTimeout> | undefined
+export function say(text: string, kind: 'info' | 'error' = 'info') {
+  toast.value = { text, kind, key: Date.now() }
+  clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => (toast.value = null), kind === 'error' ? 6000 : 2600)
+}
+
+/** Oldest first, by id (timeline order). */
+export const actions = computed(() => [...byId.values()].sort((a, b) => a.id - b.id))
+
+/** Slider position: stops up to and including the newest action still rewindable. */
+export const position = computed(() => {
+  const list = actions.value
+  for (let i = list.length - 1; i >= 0; i--) if (rewindable(list[i])) return i + 1
+  return 0
+})
+
+export const inEffect = computed(() => {
+  const c: Record<Colour, number> = { green: 0, amber: 0, red: 0 }
+  for (const a of actions.value) if (rewindable(a)) c[a.colour]++
+  return c
+})
+
+export const agent = computed(() => actions.value.at(-1)?.agent ?? null)
+
+/** The running rewind: target `to_id` and the ids it will walk. */
+export const rewinding = ref<{ toId: number; targets: number[] } | null>(null)
+export const rewindProgress = computed(() => {
+  const r = rewinding.value
+  if (!r || r.targets.length === 0) return { done: 0, total: 0 }
+  const done = r.targets.filter((id) => {
+    const a = byId.get(id)
+    return !a || !(rewindable(a) || a.status === 'undoing')
+  }).length
+  return { done, total: r.targets.length }
+})
+
+function upsert(a: Action) {
+  byId.set(a.id, a)
+}
+
+function syncClock(iso: string) {
+  const t = Date.parse(iso)
+  if (!Number.isNaN(t)) skew.value = t - Date.now()
+}
+
+async function load() {
+  try {
+    const { actions: list, now: serverNow } = await api.getActions()
+    syncClock(serverNow)
+    byId.clear()
+    list.forEach(upsert)
+    // A rewind finished while we were disconnected.
+    if (rewinding.value && !list.some((a) => a.status === 'undoing')) rewinding.value = null
+  } catch (e) {
+    say(`Could not load the timeline: ${(e as Error).message}`, 'error')
+  }
+}
+
+function beginRewind(toId: number) {
+  if (rewinding.value?.toId === toId) return
+  rewinding.value = { toId, targets: actions.value.filter((a) => a.id > toId && rewindable(a)).map((a) => a.id) }
+}
+
+export function connect() {
+  load()
+  return api.subscribe({
+    conn: (s) => (conn.value = s),
+    hello: (iso) => {
+      syncClock(iso)
+      load() // resync anything missed while the stream was down
+    },
+    action: upsert,
+    reset: () => {
+      byId.clear()
+      rewinding.value = null
+    },
+    rewind: (e) => {
+      if (e.state === 'started') beginRewind(e.to_id)
+      else rewinding.value = null
+    },
+  })
+}
+
+/** Rewind every action after `toId` (0 = everything). */
+export async function rewindTo(toId: number) {
+  if (rewinding.value) return
+  if (!actions.value.some((a) => a.id > toId && rewindable(a))) return
+  beginRewind(toId)
+  try {
+    const { results } = await api.rewind(toId)
+    results?.forEach(upsert)
+  } catch (e) {
+    say(`Rewind failed: ${(e as Error).message}`, 'error')
+  } finally {
+    rewinding.value = null
+  }
+}
+
+/** Ctrl+Z: undo the newest action still in effect. */
+export function undoLast() {
+  const list = actions.value
+  const k = position.value
+  if (k === 0 || rewinding.value) return
+  say(`Undoing “${list[k - 1].title}”`)
+  rewindTo(k >= 2 ? list[k - 2].id : 0)
+}
+
+async function guarded<T>(what: string, p: () => Promise<T>) {
+  try {
+    const r = await p()
+    if (r && typeof r === 'object' && 'id' in r && 'status' in r) upsert(r as unknown as Action)
+    return r
+  } catch (e) {
+    say(`${what} failed: ${(e as Error).message}`, 'error')
+  }
+}
+
+export const confirm = (id: number, approve: boolean) => guarded('Confirm', () => api.confirm(id, approve))
+export const resolveConflict = (id: number, choice: ConflictChoice) =>
+  guarded('Resolve', () => api.resolveConflict(id, choice))
+export const demoAct = (kind: DemoKind) => guarded('Demo action', () => api.demoAct(kind))
+export const reset = () =>
+  guarded('Reset', async () => {
+    await api.reset()
+    byId.clear()
+    rewinding.value = null
+  })
