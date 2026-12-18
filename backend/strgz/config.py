@@ -36,6 +36,10 @@ class Settings(BaseSettings):
     stripe_customer_id: str = ""
     stripe_payment_method: str = "pm_card_visa"
 
+    mailpit_smtp_host: str = "127.0.0.1"
+    mailpit_smtp_port: int = 1025
+    mailpit_api_url: str = ""  # e.g. http://127.0.0.1:8025 — empty disables Mailpit fallback
+
     mazed_api_key: str = ""
     livekit_url: str = ""
     livekit_api_key: str = ""
