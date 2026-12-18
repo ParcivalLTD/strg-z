@@ -9,12 +9,13 @@ import {
   type RemoteTrack,
   type RemoteTrackPublication,
 } from 'livekit-client'
-import { fetchVoiceToken } from '../api'
+import { fetchVoiceToken, params } from '../api'
 import { voiceUi } from '../voiceUi'
 
 type CallState = 'idle' | 'connecting' | 'live' | 'error'
 
 const state = ref<CallState>('idle')
+const phase = ref('')
 const muted = ref(false)
 const speaking = ref(false)
 const lastHeard = ref('')
@@ -22,9 +23,9 @@ const error = ref('')
 const room = shallowRef<Room | null>(null)
 
 const label = computed(() => {
-  if (state.value === 'connecting') return 'Connecting…'
+  if (state.value === 'connecting') return phase.value || 'Connecting…'
   if (state.value === 'live') return muted.value ? 'Muted' : 'Listening'
-  if (state.value === 'error') return 'Retry call'
+  if (state.value === 'error') return 'Retry voice'
   return 'Talk to Strg+Z'
 })
 
@@ -57,34 +58,82 @@ function onActiveSpeakers(speakers: Participant[]) {
   speaking.value = speakers.some((s) => !s.isLocal)
 }
 
+function withTimeout<T>(promise: Promise<T>, ms: number, msg: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const id = setTimeout(() => reject(new Error(msg)), ms)
+    promise.then(
+      (v) => {
+        clearTimeout(id)
+        resolve(v)
+      },
+      (err) => {
+        clearTimeout(id)
+        reject(err)
+      },
+    )
+  })
+}
+
+async function openRoom(relayOnly: boolean) {
+  phase.value = relayOnly ? 'Connecting (TLS)…' : 'Connecting…'
+  const creds = await withTimeout(fetchVoiceToken(), 6000, 'voice token timeout')
+  const r = new Room({ adaptiveStream: true, dynacast: true })
+  room.value = r
+  r.on(RoomEvent.TrackSubscribed, onTrackSubscribed)
+  r.on(RoomEvent.TrackUnsubscribed, onTrackUnsubscribed)
+  r.on(RoomEvent.ActiveSpeakersChanged, onActiveSpeakers)
+  r.on(RoomEvent.Disconnected, () => {
+    if (room.value !== r) return
+    cleanup(false)
+    state.value = 'idle'
+  })
+  r.on(RoomEvent.TranscriptionReceived, (segments) => {
+    const text = segments.map((s) => s.text).filter(Boolean).join(' ').trim()
+    if (text) lastHeard.value = text
+  })
+
+  // Campus/venue Wi-Fi often blocks UDP & TCP 7881; TURN/TLS over port 443 works reliably.
+  const opts = relayOnly
+    ? { rtcConfig: { iceTransportPolicy: 'relay' as const }, peerConnectionTimeout: 10000 }
+    : { peerConnectionTimeout: 7000 }
+
+  await withTimeout(r.connect(creds.url, creds.token, opts), 11000, 'WebRTC connect timed out')
+  await r.startAudio().catch(() => {})
+  return r
+}
+
 async function connect() {
   if (state.value === 'connecting' || state.value === 'live') return
   state.value = 'connecting'
   error.value = ''
   lastHeard.value = ''
+  // Default to TURN/TLS relay (port 443) so restrictive venue Wi-Fi works immediately; pass ?direct=1 for UDP.
+  const useDirectFirst = params.get('direct') === '1'
+  let r: Room
   try {
-    const creds = await fetchVoiceToken()
-    const r = new Room({ adaptiveStream: true, dynacast: true })
-    r.on(RoomEvent.TrackSubscribed, onTrackSubscribed)
-    r.on(RoomEvent.TrackUnsubscribed, onTrackUnsubscribed)
-    r.on(RoomEvent.ActiveSpeakersChanged, onActiveSpeakers)
-    r.on(RoomEvent.Disconnected, () => {
-      cleanup(false)
-      state.value = 'idle'
-    })
-    r.on(RoomEvent.TranscriptionReceived, (segments) => {
-      const text = segments.map((s) => s.text).filter(Boolean).join(' ').trim()
-      if (text) lastHeard.value = text
-    })
-    await r.connect(creds.url, creds.token)
-    await r.localParticipant.setMicrophoneEnabled(true)
-    room.value = r
-    muted.value = false
-    state.value = 'live'
-  } catch (e) {
+    r = await openRoom(!useDirectFirst)
+  } catch (firstErr) {
     cleanup(false)
-    error.value = e instanceof Error ? e.message : String(e)
-    state.value = 'error'
+    try {
+      r = await openRoom(useDirectFirst)
+    } catch (secondErr) {
+      cleanup(false)
+      error.value = secondErr instanceof Error ? secondErr.message : String(secondErr)
+      state.value = 'error'
+      return
+    }
+  }
+
+  muted.value = false
+  state.value = 'live'
+  phase.value = ''
+
+  // Request mic after room is already live so a slow browser permission prompt never freezes "Connecting…"
+  try {
+    await withTimeout(r.localParticipant.setMicrophoneEnabled(true), 12000, 'Allow microphone in browser')
+  } catch (micErr) {
+    muted.value = true
+    error.value = micErr instanceof Error ? micErr.message : 'Mic unavailable'
   }
 }
 
@@ -98,6 +147,7 @@ function cleanup(resetState: boolean) {
   }
   speaking.value = false
   muted.value = false
+  phase.value = ''
   if (resetState) state.value = 'idle'
 }
 
@@ -105,8 +155,13 @@ async function toggleMute() {
   const r = room.value
   if (!r || state.value !== 'live') return
   const next = !muted.value
-  await r.localParticipant.setMicrophoneEnabled(!next)
-  muted.value = next
+  error.value = ''
+  try {
+    await r.localParticipant.setMicrophoneEnabled(!next)
+    muted.value = next
+  } catch (e) {
+    error.value = e instanceof Error ? e.message : String(e)
+  }
 }
 
 function hangUp() {
@@ -123,6 +178,11 @@ onBeforeUnmount(() => cleanup(false))
 
 <template>
   <div class="voice" :class="[state, { speaking, muted }]">
+    <span v-if="error" class="mono err" :title="error">{{ error }}</span>
+    <span v-else-if="state === 'live' && lastHeard" class="mono heard" :title="lastHeard">{{ lastHeard }}</span>
+    <button v-if="state === 'live'" type="button" class="btn small ghost" @click="toggleMute">
+      {{ muted ? 'Unmute' : 'Mute' }}
+    </button>
     <button
       type="button"
       class="btn voice-btn"
@@ -134,13 +194,6 @@ onBeforeUnmount(() => cleanup(false))
       <span class="pulse" aria-hidden="true" />
       <span>{{ label }}</span>
     </button>
-    <template v-if="state === 'live'">
-      <button type="button" class="btn small ghost" @click="toggleMute">
-        {{ muted ? 'Unmute' : 'Mute' }}
-      </button>
-      <span v-if="lastHeard" class="mono heard" :title="lastHeard">{{ lastHeard }}</span>
-    </template>
-    <span v-else-if="error" class="mono err" :title="error">{{ error }}</span>
   </div>
 </template>
 
@@ -148,15 +201,17 @@ onBeforeUnmount(() => cleanup(false))
 .voice {
   display: flex;
   align-items: center;
-  gap: 0.45rem;
+  justify-content: flex-end;
+  gap: 0.5rem;
   min-width: 0;
-  max-width: 24rem;
+  max-width: 28rem;
 }
 .voice-btn {
   position: relative;
   flex: none;
-  height: 2rem;
-  padding: 0 0.95rem;
+  height: 2.05rem;
+  padding: 0 1rem;
+  font-size: 0.82rem;
   border-radius: var(--radius-pill);
   box-shadow: none;
 }
@@ -166,32 +221,28 @@ onBeforeUnmount(() => cleanup(false))
   border-color: var(--line-strong);
 }
 .pulse {
-  width: 0.4rem;
-  height: 0.4rem;
+  width: 0.42rem;
+  height: 0.42rem;
   border-radius: 50%;
   background: var(--ink);
   flex: none;
 }
-.voice.idle .pulse,
-.voice.error .pulse {
-  background: var(--ink);
-}
 .voice.connecting .pulse {
   background: var(--amber);
-  animation: blink 1.1s ease-in-out infinite;
+  animation: blink 1s ease-in-out infinite;
 }
 .voice.live .pulse {
   background: var(--green);
 }
 .voice.live.speaking .pulse {
-  animation: speak 0.9s ease-in-out infinite;
+  animation: speak 0.85s ease-in-out infinite;
 }
 .voice.live.muted .pulse {
   background: var(--amber);
   animation: none;
 }
 .voice.error .voice-btn {
-  border-color: rgba(251, 44, 54, 0.45);
+  border-color: rgba(251, 44, 54, 0.5);
 }
 .heard,
 .err {
@@ -200,14 +251,14 @@ onBeforeUnmount(() => cleanup(false))
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  min-width: 0;
+  max-width: 14rem;
 }
 .err {
   color: var(--red);
 }
 @keyframes blink {
   50% {
-    opacity: 0.35;
+    opacity: 0.3;
   }
 }
 @keyframes speak {
@@ -217,7 +268,7 @@ onBeforeUnmount(() => cleanup(false))
     opacity: 1;
   }
   50% {
-    transform: scale(1.35);
+    transform: scale(1.4);
     opacity: 0.7;
   }
 }

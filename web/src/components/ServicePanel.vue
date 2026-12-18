@@ -6,18 +6,17 @@ import ServiceGlyph from './ServiceGlyph.vue'
 
 type Tab = Service | 'board'
 
-const TABS: { id: Tab; label: string }[] = [
-  { id: 'board', label: 'Board' },
-  { id: 'calendar', label: 'Calendar' },
-  { id: 'gmail', label: 'Gmail' },
-  { id: 'slack', label: 'Slack' },
-  { id: 'github', label: 'GitHub' },
-  { id: 'stripe', label: 'Stripe' },
+const TABS: { id: Tab; label: string; short: string }[] = [
+  { id: 'board', label: 'Board', short: 'Board' },
+  { id: 'calendar', label: 'Calendar', short: 'Cal' },
+  { id: 'gmail', label: 'Gmail', short: 'Mail' },
+  { id: 'slack', label: 'Slack', short: 'Slack' },
+  { id: 'github', label: 'GitHub', short: 'Git' },
+  { id: 'stripe', label: 'Stripe', short: 'Pay' },
 ]
 
 const tab = ref<Tab>('board')
 
-/** Map demo_* tools onto the service tab they stand in for when real wrappers aren't mounted. */
 const DEMO_TOOLS: Partial<Record<Service, RegExp>> = {
   calendar: /demo_(create|rename|delete|get)_event/,
   gmail: /demo_(send_email|delete_draft|send_draft|send_correction|get_draft|get_sent)/,
@@ -58,10 +57,11 @@ const byColumn = computed(() => {
         class="tab"
         :class="{ active: tab === t.id }"
         :aria-selected="tab === t.id"
+        :title="t.label"
         @click="tab = t.id"
       >
         <ServiceGlyph :service="t.id === 'board' ? 'unknown' : t.id" />
-        <span>{{ t.label }}</span>
+        <span>{{ t.short }}</span>
       </button>
     </div>
 
@@ -69,7 +69,7 @@ const byColumn = computed(() => {
       <template v-if="tab === 'board'">
         <div class="board-head">
           <span class="label">project board</span>
-          <span class="pill mono">UNKNOWN TOOL · GROK INFERRED</span>
+          <span class="pill mono">unknown tool · inferred</span>
         </div>
         <div class="columns">
           <div v-for="col in byColumn" :key="col.column" class="column">
@@ -106,25 +106,26 @@ const byColumn = computed(() => {
 .panel {
   display: flex;
   flex-direction: column;
+  flex: 1;
   min-height: 0;
   background: var(--surface);
   border-radius: var(--radius-card);
   overflow: hidden;
-  box-shadow: none;
 }
 .tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   border-bottom: 1px solid var(--line);
-  background: var(--bg);
+  background: rgba(13, 13, 15, 0.55);
+  flex: none;
 }
 .tab {
   display: inline-flex;
   align-items: center;
-  gap: 0.3rem;
-  height: 2rem;
-  padding: 0 0.55rem;
+  justify-content: center;
+  gap: 0.25rem;
+  height: 2.35rem;
+  padding: 0 0.25rem;
   font-size: 0.68rem;
   font-weight: 500;
   color: var(--text-3);
@@ -132,10 +133,13 @@ const byColumn = computed(() => {
   border: 0;
   border-right: 1px solid var(--line);
   cursor: pointer;
-  box-shadow: none;
+  white-space: nowrap;
   transition:
     color var(--dur) var(--ease),
     background var(--dur) var(--ease);
+}
+.tab:last-child {
+  border-right: 0;
 }
 .tab:hover {
   color: var(--text-2);
@@ -144,70 +148,78 @@ const byColumn = computed(() => {
 .tab.active {
   color: var(--text);
   background: var(--surface-2);
-  box-shadow: inset 0 -1px 0 var(--text);
+  box-shadow: inset 0 -1.5px 0 var(--text);
 }
 .body {
   flex: 1;
   min-height: 0;
-  padding: 0.65rem 0.75rem 0.75rem;
+  display: flex;
+  flex-direction: column;
+  padding: 0.9rem 1rem 1rem;
   overflow: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--surface-3) transparent;
 }
 .board-head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
-  margin-bottom: 0.5rem;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+  flex: none;
 }
 .pill {
-  font-size: 0.58rem;
+  font-size: 0.62rem;
   letter-spacing: 0.04em;
-  padding: 0.15rem 0.45rem;
-  color: var(--red);
-  background: var(--red-soft);
+  text-transform: uppercase;
+  padding: 0.16rem 0.55rem;
+  color: var(--text-2);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
   border-radius: var(--radius-pill);
+  white-space: nowrap;
 }
 .count {
-  font-size: 0.68rem;
+  font-size: 0.7rem;
   color: var(--text-3);
 }
 .columns {
+  flex: 1;
+  min-height: 6rem;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.4rem;
+  gap: 0.5rem;
 }
 .column {
-  min-height: 4rem;
-  padding: 0.35rem;
+  display: flex;
+  flex-direction: column;
+  padding: 0.55rem 0.55rem;
   background: var(--bg);
   border: 1px solid var(--line);
   border-radius: var(--radius-inner);
 }
 .col-label {
-  margin-bottom: 0.3rem;
+  margin-bottom: 0.45rem;
 }
 .chips {
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: 0.35rem;
 }
 .chip {
-  padding: 0.3rem 0.4rem;
-  font-size: 0.72rem;
+  padding: 0.4rem 0.5rem;
+  font-size: 0.75rem;
   font-weight: 500;
   line-height: 1.3;
   color: var(--text);
   background: var(--surface-2);
-  border: 1px solid var(--line);
-  border-radius: 5px;
-  box-shadow: none;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
 }
 .col-empty {
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   color: var(--text-3);
-  padding: 0.2rem 0.1rem;
+  padding: 0.15rem 0.1rem;
 }
 .rows {
   list-style: none;
@@ -215,35 +227,34 @@ const byColumn = computed(() => {
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 0.3rem;
+  gap: 0.4rem;
 }
 .row {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 0.4rem;
-  padding: 0.3rem 0.35rem;
+  gap: 0.5rem;
+  padding: 0.45rem 0.55rem;
   border: 1px solid var(--line);
-  border-radius: 5px;
+  border-radius: 6px;
   background: var(--bg);
 }
 .row-title {
-  font-size: 0.72rem;
+  font-size: 0.78rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .st {
-  font-size: 0.64rem;
+  font-size: 0.66rem;
   color: var(--text-3);
 }
 .empty {
-  margin: 0.35rem 0 0;
-  font-size: 0.76rem;
+  margin: 0.5rem 0 0;
+  font-size: 0.8rem;
   color: var(--text-3);
-  line-height: 1.4;
+  line-height: 1.45;
 }
-
 .chip-enter-active,
 .chip-leave-active {
   transition:
