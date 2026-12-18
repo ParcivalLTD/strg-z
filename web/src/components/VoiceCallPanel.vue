@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, shallowRef } from 'vue'
+import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import {
   Room,
   RoomEvent,
@@ -10,6 +10,7 @@ import {
   type RemoteTrackPublication,
 } from 'livekit-client'
 import { fetchVoiceToken } from '../api'
+import { voiceUi } from '../voiceUi'
 
 type CallState = 'idle' | 'connecting' | 'live' | 'error'
 
@@ -24,8 +25,17 @@ const label = computed(() => {
   if (state.value === 'connecting') return 'Connecting…'
   if (state.value === 'live') return muted.value ? 'Muted' : 'Listening'
   if (state.value === 'error') return 'Retry call'
-  return 'Talk to Strg+Z (Mazed)'
+  return 'Talk to Strg+Z'
 })
+
+watch(
+  [state, speaking],
+  () => {
+    voiceUi.live = state.value === 'live'
+    voiceUi.speaking = state.value === 'live' && speaking.value
+  },
+  { immediate: true },
+)
 
 function onTrackSubscribed(
   track: RemoteTrack,
@@ -125,7 +135,7 @@ onBeforeUnmount(() => cleanup(false))
       <span>{{ label }}</span>
     </button>
     <template v-if="state === 'live'">
-      <button type="button" class="btn small" @click="toggleMute">
+      <button type="button" class="btn small ghost" @click="toggleMute">
         {{ muted ? 'Unmute' : 'Mute' }}
       </button>
       <span v-if="lastHeard" class="mono heard" :title="lastHeard">{{ lastHeard }}</span>
@@ -138,24 +148,33 @@ onBeforeUnmount(() => cleanup(false))
 .voice {
   display: flex;
   align-items: center;
-  gap: 0.55rem;
+  gap: 0.45rem;
   min-width: 0;
-  max-width: 22rem;
+  max-width: 24rem;
 }
 .voice-btn {
   position: relative;
   flex: none;
+  height: 2rem;
+  padding: 0 0.95rem;
+  border-radius: var(--radius-pill);
+  box-shadow: none;
 }
 .voice-btn.live {
-  border-color: rgba(74, 222, 128, 0.45);
-  color: var(--green);
+  color: var(--text);
+  background: var(--surface-3);
+  border-color: var(--line-strong);
 }
 .pulse {
-  width: 0.45rem;
-  height: 0.45rem;
+  width: 0.4rem;
+  height: 0.4rem;
   border-radius: 50%;
-  background: var(--text-3);
+  background: var(--ink);
   flex: none;
+}
+.voice.idle .pulse,
+.voice.error .pulse {
+  background: var(--ink);
 }
 .voice.connecting .pulse {
   background: var(--amber);
@@ -163,18 +182,16 @@ onBeforeUnmount(() => cleanup(false))
 }
 .voice.live .pulse {
   background: var(--green);
-  box-shadow: 0 0 0 3px var(--green-soft);
 }
 .voice.live.speaking .pulse {
   animation: speak 0.9s ease-in-out infinite;
 }
 .voice.live.muted .pulse {
   background: var(--amber);
-  box-shadow: none;
   animation: none;
 }
-.voice.error .pulse {
-  background: var(--red);
+.voice.error .voice-btn {
+  border-color: rgba(251, 44, 54, 0.45);
 }
 .heard,
 .err {
