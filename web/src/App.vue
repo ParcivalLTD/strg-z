@@ -3,48 +3,45 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { flags, params, type ConflictChoice, type DemoKind } from './api'
 import {
   actions,
+  agentReady,
+  agentRunning,
   confirm,
   connect,
   demoAct,
   reset,
   resolveConflict,
   rewindable,
+  rewinding,
+  rewindProgress,
+  runCard,
+  taskCards,
   toast,
   undoLast,
 } from './timeline'
-import AppHeader from './components/AppHeader.vue'
-import TaskCards from './components/TaskCards.vue'
-import ServicePanel from './components/ServicePanel.vue'
-import ActionRow from './components/ActionRow.vue'
-import Scrubber from './components/Scrubber.vue'
+import Tape from './components/Tape.vue'
+import TaskKeys from './components/TaskKeys.vue'
+import Inspector from './components/Inspector.vue'
 import ConflictDialog from './components/ConflictDialog.vue'
 import ConnectionBanner from './components/ConnectionBanner.vue'
+import VoiceCallPanel from './components/VoiceCallPanel.vue'
 import WorldGrid from './components/WorldGrid.vue'
-import AsciiDivider from './components/AsciiDivider.vue'
-import AsciiCounter from './components/AsciiCounter.vue'
 
 const worldMode = params.get('world') === '1'
 if (flags.stage && !worldMode) document.documentElement.classList.add('stage')
 
 const preview = ref<number | null>(null)
-const newestFirst = computed(() => [...actions.value].reverse())
-const previewIds = computed(() => {
-  const k = preview.value
-  if (k === null) return new Set<number>()
-  return new Set(actions.value.slice(k).filter(rewindable).map((a) => a.id))
-})
-
 const liveCount = computed(() => actions.value.filter(rewindable).length)
-const previewCount = computed(() => {
-  const k = preview.value
-  if (k === null) return null
-  return actions.value.slice(0, k).filter(rewindable).length
+const willUndo = computed(() =>
+  preview.value === null ? 0 : actions.value.slice(preview.value).filter(rewindable).length,
+)
+const unit = computed(() => {
+  if (rewinding.value) {
+    const { done, total } = rewindProgress.value
+    return `rewinding ${done}/${total}`
+  }
+  if (preview.value !== null) return willUndo.value ? 'release to undo' : 'nothing to undo'
+  return 'in effect'
 })
-const heldCount = computed(() => actions.value.filter((a) => a.status === 'held').length)
-const conflictCount = computed(() => actions.value.filter((a) => a.status === 'conflict').length)
-const pad2 = (n: number) => String(n).padStart(2, '0')
-
-const CONNECTED_APPS = ['Calendar', 'Gmail', 'Slack', 'GitHub', 'Stripe', 'Project Board']
 
 const busy = reactive(new Set<number>())
 async function withBusy(id: number, p: () => Promise<unknown>) {
@@ -55,6 +52,14 @@ async function withBusy(id: number, p: () => Promise<unknown>) {
   } finally {
     busy.delete(id)
   }
+}
+
+const selectedId = ref<number | null>(null)
+const selected = computed(() => actions.value.find((a) => a.id === selectedId.value) ?? null)
+function select(id: number) {
+  const a = actions.value.find((x) => x.id === id)
+  if (a?.status === 'conflict') openConflict(id)
+  selectedId.value = selectedId.value === id ? null : id
 }
 
 const deferred = reactive(new Set<number>())
@@ -80,13 +85,27 @@ function chooseConflict(choice: ConflictChoice) {
   })
 }
 
+function typing(t: EventTarget | null) {
+  const el = t as HTMLElement | null
+  return !!el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName))
+}
 function onKey(e: KeyboardEvent) {
-  if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'z') return
-  const t = e.target as HTMLElement | null
-  if (t && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))) return
-  e.preventDefault()
-  if (conflictAction.value) return
-  undoLast()
+  if (typing(e.target)) return
+  const mod = e.ctrlKey || e.metaKey
+  if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z') {
+    e.preventDefault()
+    if (!conflictAction.value) undoLast()
+    return
+  }
+  if (mod || e.altKey) return
+  if (e.key === 'Escape' && selectedId.value !== null) {
+    selectedId.value = null
+    return
+  }
+  const n = Number(e.key)
+  if (n >= 1 && n <= 6 && !agentRunning.value && agentReady.value && taskCards.value?.some((c) => c.n === n)) {
+    runCard(n)
+  }
 }
 
 const DEMO_KINDS: DemoKind[] = ['event', 'post', 'payment', 'email', 'card']
@@ -107,87 +126,60 @@ onBeforeUnmount(() => {
   <WorldGrid v-if="worldMode" />
   <div v-else class="app">
     <ConnectionBanner />
-    <AppHeader />
 
-    <div class="editorial">
-      <div class="editorial-inner">
-        <div class="claim">
-          <div class="eyebrow mono">MCP UNDO PROXY · REAL APPS</div>
-          <h1 class="headline">
-            <strong>Agents that take it back.</strong>
-            <span> Every action logged, held, and verified on rewind.</span>
-          </h1>
-        </div>
-        <div class="telemetry mono" aria-label="Action telemetry">
-          <span class="tel"><span class="dot c-green" />{{ pad2(liveCount) }} LIVE</span>
-          <span class="tel"><span class="dot c-amber" />{{ pad2(heldCount) }} HELD</span>
-          <span class="tel"><span class="dot c-red" />{{ pad2(conflictCount) }} CONFLICT</span>
-        </div>
+    <header class="top">
+      <div class="mark" aria-label="Strg+Z">
+        <span class="cap">Strg</span><span class="plus">+</span><span class="cap">Z</span>
+        <span v-if="flags.mock" class="tag mono">simulated</span>
       </div>
-    </div>
+      <div class="count" aria-live="polite">
+        <span class="num">{{ liveCount }}</span>
+        <span v-if="willUndo" class="minus">−{{ willUndo }}</span>
+        <span class="unit mono">{{ unit }}</span>
+      </div>
+    </header>
 
-    <AsciiDivider />
-
-    <main class="workspace">
-      <div class="page bento">
-        <div class="col-main">
-          <TaskCards />
-
-          <section class="tape v-border" aria-label="Action tape">
-            <div v-if="actions.length" class="cols label" aria-hidden="true">
-              <span>time</span>
-              <span>service</span>
-              <span>action · undo</span>
-              <span>class</span>
-              <span class="right">status</span>
-            </div>
-
-            <div v-if="actions.length" class="tape-scroll">
-              <TransitionGroup name="row" tag="div" class="rows">
-                <ActionRow
-                  v-for="a in newestFirst"
-                  :key="a.id"
-                  :action="a"
-                  :preview="previewIds.has(a.id)"
-                  :busy="busy.has(a.id)"
-                  @confirm="(approve) => withBusy(a.id, () => confirm(a.id, approve))"
-                  @conflict="openConflict(a.id)"
-                />
-              </TransitionGroup>
-            </div>
-
-            <div v-else class="empty">
-              <div class="empty-mark mono" aria-hidden="true">
-                <span class="cap">Strg</span>
-                <span class="plus">+</span>
-                <span class="cap">Z</span>
-              </div>
-              <p class="empty-copy">
-                <strong>Clean slate.</strong>
-                <span> Run a task card above or speak to Mazed.</span>
-              </p>
-              <div class="empty-apps mono" aria-label="Connected services">
-                <span v-for="app in CONNECTED_APPS" :key="app" class="app-pill">{{ app }}</span>
-              </div>
-            </div>
-          </section>
+    <main class="stage-area">
+      <Tape
+        v-model:preview="preview"
+        :selected="selectedId"
+        :busy-ids="busy"
+        @select="select"
+        @confirm="(id, approve) => withBusy(id, () => confirm(id, approve))"
+      />
+      <div class="under">
+        <div class="legend mono" aria-label="Colours">
+          <span><i class="g" />clean undo</span>
+          <span><i class="a" />leaves a trace</span>
+          <span><i class="r" />correction only</span>
         </div>
-
-        <aside class="col-side">
-          <AsciiCounter :live="liveCount" :preview="previewCount" @reset="reset()" />
-          <ServicePanel class="services" />
-        </aside>
+        <a class="world mono" href="?world=1" target="_blank" rel="noopener">second screen ↗</a>
+      </div>
+      <div class="insp-slot">
+        <Inspector
+          :action="selected"
+          :busy="selected ? busy.has(selected.id) : false"
+          @close="selectedId = null"
+          @confirm="(approve) => selected && withBusy(selected.id, () => confirm(selected!.id, approve))"
+          @conflict="selected && openConflict(selected.id)"
+        />
       </div>
     </main>
 
-    <footer class="dock">
+    <footer class="bottom">
       <div v-if="flags.dev" class="dev">
         <span class="label">dev</span>
         <button v-for="k in DEMO_KINDS" :key="k" class="btn small" @click="demoAct(k)">+ {{ k }}</button>
-        <button class="btn small danger reset" @click="reset()">reset</button>
+        <button class="btn small danger" @click="reset()">reset</button>
       </div>
-      <div class="dock-inner">
-        <Scrubber v-model:preview="preview" />
+      <div class="bar">
+        <TaskKeys />
+        <div class="right">
+          <VoiceCallPanel />
+          <button type="button" class="undo" title="Undo the newest action" @click="undoLast()">
+            <span class="cap">Ctrl</span><span class="cap">Z</span>
+          </button>
+        </div>
       </div>
       <Transition name="toast">
         <div v-if="toast" :key="toast.key" class="toast mono" :class="toast.kind" role="status">
@@ -208,236 +200,164 @@ onBeforeUnmount(() => {
 <style scoped>
 .app {
   height: 100%;
-  display: grid;
-  grid-template-rows: auto auto auto minmax(0, 1fr) auto;
-  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 
-.editorial-inner {
-  max-width: var(--page);
-  margin: 0 auto;
-  padding: 1.05rem 1.5rem 0.7rem;
+.top {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 1.5rem;
+  padding: 1.4rem 3rem 0;
 }
-.eyebrow {
-  font-size: 0.68rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--eyebrow);
-  margin-bottom: 0.3rem;
-}
-.headline {
-  margin: 0;
-  font-size: 1.38rem;
-  font-weight: 400;
-  line-height: 1.25;
-  letter-spacing: -0.015em;
-}
-.headline strong {
-  font-weight: 500;
-  color: var(--text);
-}
-.headline span {
-  color: var(--text-2);
-}
-.telemetry {
+.mark {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  font-size: 0.7rem;
-  letter-spacing: 0.05em;
-  font-variant-numeric: tabular-nums;
-  flex: none;
+  gap: 0.3rem;
 }
-.tel {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.38rem;
-  padding: 0.28rem 0.65rem;
-  color: var(--text-2);
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-pill);
-}
-
-.workspace {
-  min-height: 0;
-  overflow: hidden;
-  display: flex;
-}
-.page {
-  width: 100%;
-  max-width: var(--page);
-  margin: 0 auto;
-  padding: 0.6rem 1.5rem 0.85rem;
-  min-height: 0;
-}
-.page.bento {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 390px;
-  gap: 14px;
-  height: 100%;
-  align-items: stretch;
-}
-.col-main {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  min-width: 0;
-  min-height: 0;
-  height: 100%;
-}
-.col-side {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  min-width: 0;
-  min-height: 0;
-  height: 100%;
-}
-
-@media (max-width: 1024px) {
-  .workspace {
-    overflow-y: auto;
-  }
-  .page.bento {
-    grid-template-columns: 1fr;
-    height: auto;
-  }
-  .col-side {
-    height: auto;
-    order: -1;
-  }
-}
-
-.tape {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  background: var(--surface);
-  border-radius: var(--radius-card);
-  overflow: hidden;
-}
-.cols {
-  display: grid;
-  grid-template-columns: 5.2rem 7rem minmax(0, 1fr) 5.2rem 10rem;
-  column-gap: 1rem;
-  padding: 0.65rem 1.15rem 0.5rem;
-  border-bottom: 1px solid var(--line);
-  flex: none;
-}
-.cols .right {
-  text-align: right;
-}
-.tape-scroll {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  overflow-x: hidden;
-  scrollbar-width: thin;
-  scrollbar-color: var(--surface-3) transparent;
-}
-.rows {
-  position: relative;
-}
-.rows > :last-child {
-  border-bottom: 0;
-}
-
-.empty {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 1rem;
-  padding: 2rem 1.5rem;
-  text-align: center;
-  background: radial-gradient(60% 55% at 50% 45%, rgba(237, 237, 237, 0.025), transparent 75%);
-}
-.empty-mark {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-}
-.empty-mark .cap {
+.cap {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 2.6rem;
-  height: 2.3rem;
-  padding: 0 0.75rem;
-  font-size: 0.9rem;
-  font-weight: 500;
+  min-width: 1.9rem;
+  height: 1.8rem;
+  padding: 0 0.5rem;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
   color: var(--text);
   background: var(--surface-2);
   border: 1px solid var(--line-strong);
   border-bottom-width: 2px;
-  border-radius: 7px;
+  border-radius: 6px;
 }
-.empty-mark .plus {
-  font-size: 0.85rem;
+.plus {
   color: var(--text-3);
+  font-size: 0.8rem;
 }
-.empty-copy {
-  margin: 0;
-  font-size: 1.05rem;
-  letter-spacing: -0.01em;
-}
-.empty-copy strong {
-  font-weight: 500;
-  color: var(--text);
-}
-.empty-copy span {
-  color: var(--text-2);
-}
-.empty-apps {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0.4rem;
-  margin-top: 0.2rem;
-}
-.app-pill {
+.tag {
+  margin-left: 0.6rem;
   font-size: 0.68rem;
-  padding: 0.2rem 0.6rem;
-  color: var(--text-3);
-  background: var(--bg);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-pill);
-}
-
-.dock {
-  position: relative;
-  padding: 0 1.5rem 1rem;
-}
-.dock-inner {
-  max-width: var(--page);
-  margin: 0 auto;
-}
-.dev {
-  max-width: var(--page);
-  margin: 0 auto 0.5rem;
-  display: flex;
-  align-items: center;
-  gap: 0.45rem;
-}
-.dev .label {
-  margin-right: 0.35rem;
   color: var(--amber);
 }
-.dev .reset {
-  margin-left: auto;
+.count {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  font-variant-numeric: tabular-nums;
+}
+.num {
+  font-size: 3.4rem;
+  line-height: 0.9;
+  font-weight: 500;
+  letter-spacing: -0.04em;
+}
+.minus {
+  font-size: 1.6rem;
+  font-weight: 500;
+  color: var(--red);
+}
+.unit {
+  font-size: 0.75rem;
+  color: var(--text-2);
+  min-width: 7.5rem;
+}
+
+.stage-area {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.under {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0 3rem;
+  margin-top: 0.4rem;
+}
+.legend {
+  display: flex;
+  gap: 1.2rem;
+  font-size: 0.7rem;
+  color: var(--text-2);
+}
+.legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.legend i {
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 50%;
+}
+.legend .g {
+  background: var(--green);
+}
+.legend .a {
+  background: var(--amber);
+}
+.legend .r {
+  background: var(--red);
+}
+.world {
+  font-size: 0.7rem;
+  color: var(--text-2);
+  text-decoration: none;
+}
+.world:hover {
+  color: var(--text);
+}
+.insp-slot {
+  min-height: 4.2rem;
+  padding: 1rem 3rem 0;
+}
+
+.bottom {
+  position: relative;
+  padding: 0.9rem 3rem 1.2rem;
+  border-top: 1px solid var(--line);
+}
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.right {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex: none;
+}
+.undo {
+  display: inline-flex;
+  gap: 0.25rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  border-radius: 7px;
+}
+.undo:hover .cap {
+  border-color: rgba(237, 237, 237, 0.45);
+}
+.dev {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-bottom: 0.7rem;
+}
+.dev .label {
+  margin-right: 0.3rem;
+  color: var(--amber);
 }
 
 .toast {
   position: absolute;
   left: 50%;
-  bottom: calc(100% + 0.5rem);
+  bottom: calc(100% + 0.6rem);
   transform: translateX(-50%);
   z-index: 60;
   max-width: min(40rem, calc(100vw - 2rem));
@@ -446,7 +366,7 @@ onBeforeUnmount(() => {
   color: var(--text);
   background: var(--surface-2);
   border: 1px solid var(--line-strong);
-  border-radius: var(--radius-inner);
+  border-radius: var(--radius);
 }
 .toast.error {
   color: var(--red);
@@ -464,39 +384,17 @@ onBeforeUnmount(() => {
   transform: translate(-50%, -4px);
 }
 
-.row-enter-active {
-  transition:
-    opacity 220ms var(--ease),
-    transform 220ms var(--ease);
-}
-.row-enter-from {
-  opacity: 0;
-  transform: translateY(-6px);
-}
-.row-move {
-  transition: transform 220ms var(--ease);
-}
-.row-leave-active {
-  display: none;
-}
-
-:root.stage .editorial-inner {
-  padding: 0.45rem 1.25rem 0.35rem;
-}
-:root.stage .headline {
-  font-size: 1.05rem;
-}
-:root.stage .headline span {
-  display: none;
-}
-:root.stage .page.bento {
-  grid-template-columns: minmax(0, 1fr) 340px;
-}
-:root.stage .cols {
-  grid-template-columns: 5.2rem 2.1rem minmax(0, 1fr) 1rem 10rem;
-}
-:root.stage .cols span:nth-child(2),
-:root.stage .cols span:nth-child(4) {
-  visibility: hidden;
+@media (max-width: 900px) {
+  .top,
+  .under,
+  .insp-slot,
+  .bottom {
+    padding-left: 1.25rem;
+    padding-right: 1.25rem;
+  }
+  .bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
 }
 </style>
