@@ -1,41 +1,52 @@
+/* Tokens: references/design.md (light theme, contrast computed with the WCAG formula). */
 :root {
-  --bg: #0d0d0f;
-  --surface: #161618;
-  --surface-2: #1c1c1f;
-  --surface-3: #232326;
-  --surface-3-hover: #2a2a2e;
+  --bg: #fafaf9;
+  --surface: #ffffff;
+  --surface-2: #f2f2f0;
+  --surface-3: #ebebe8;
+  --surface-3-hover: #e3e3df;
 
-  --text: #ededed;
-  --text-2: rgba(237, 237, 237, 0.6);
-  --text-3: rgba(237, 237, 237, 0.4);
-  --eyebrow: #bdbdbd;
-  --ink: #0d0d0f;
+  --text: #1c1c1e;
+  --text-2: #5f5f66;
+  --text-3: #5f5f66;
+  --eyebrow: #5f5f66;
+  --ink: #ffffff;
 
-  --line: rgba(237, 237, 237, 0.1);
-  --line-strong: rgba(237, 237, 237, 0.2);
+  --line: #e6e6e3;
+  --line-strong: #c9c9c4;
 
-  --green: #00d294;
-  --amber: #fcbb00;
-  --red: #fb2c36;
-  --green-soft: rgba(0, 210, 148, 0.14);
-  --amber-soft: rgba(252, 187, 0, 0.14);
-  --red-soft: rgba(251, 44, 54, 0.14);
+  --green: #1f7a4d;
+  --amber: #8a5a00;
+  --red: #b42318;
+  --green-soft: #e7f4ec;
+  --amber-soft: #fdf1dc;
+  --red-soft: #fdecea;
+  --green-bg: #e7f4ec;
+  --amber-bg: #fdf1dc;
+  --red-bg: #fdecea;
 
-  --font-sans: 'Onest', 'Geist Sans', ui-sans-serif, system-ui, sans-serif;
+  --focus: #2563eb;
+  --primary: #1c1c1e;
+  --primary-hover: #3a3a3d;
+  --on-primary: #ffffff;
+  --scrim: rgba(28, 28, 30, 0.4);
+  --shadow: 0 8px 24px rgba(28, 28, 30, 0.14);
+
+  --font-sans: 'Geist Sans', ui-sans-serif, system-ui, sans-serif;
   --font-mono: 'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
 
-  --dur: 200ms;
+  --dur: 180ms;
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   --radius: 8px;
-  --radius-card: 10px;
+  --radius-card: 12px;
   --radius-inner: 8px;
   --radius-pill: 9999px;
-  --page: 1300px;
+  --page: 880px;
 
-  color-scheme: dark;
+  color-scheme: light;
   font-family: var(--font-sans);
   font-size: 16px;
-  line-height: 1.45;
+  line-height: 1.5;
   color: var(--text);
   background: var(--bg);
   font-synthesis: none;
@@ -44,14 +55,10 @@
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* ?stage=1: projector mode. Readable at 1920×1080 from ~3 m; no sideways scroll at 1280×720. */
+/* ?stage=1: projector. About 1.35x; times and details hide (references/design.md, Projector). */
 :root.stage {
   font-size: 21.6px;
-  --page: min(1300px, calc(100vw - 2rem));
-  /* Bump tertiary text: --text-3 on --bg must clear 4.5:1 on a projector. */
-  --text-3: rgba(237, 237, 237, 0.72);
-  --text-2: rgba(237, 237, 237, 0.78);
-  --eyebrow: #d4d4d4;
+  --page: min(1100px, calc(100vw - 2rem));
 }
 
 :root.stage body,
@@ -72,33 +79,20 @@ body {
   overflow: hidden;
 }
 
-/* Film grain — offline SVG noise, no network. */
-body::after {
-  content: '';
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  opacity: 0.035;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  background-repeat: repeat;
-  background-size: 180px 180px;
-}
-.v-noise {
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  opacity: 0.035;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  background-repeat: repeat;
-  background-size: 180px 180px;
-}
-
 #app {
   position: relative;
   z-index: 1;
   height: 100%;
+}
+
+/* Phones: the whole page scrolls; the footer is not pinned. */
+@media (max-width: 760px) {
+  html,
+  body,
+  #app {
+    height: auto;
+    overflow: visible;
+  }
 }
 
 button {
@@ -107,7 +101,7 @@ button {
 }
 
 :focus-visible {
-  outline: 1px solid rgba(237, 237, 237, 0.55);
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
 
@@ -126,12 +120,9 @@ button {
 }
 
 .label {
-  font-family: var(--font-mono);
-  font-size: 0.66rem;
+  font-size: 0.8125rem;
   font-weight: 500;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
-  color: var(--text-3);
+  color: var(--text-2);
 }
 
 .mono {
@@ -144,14 +135,12 @@ button {
   justify-content: center;
   min-width: 1.5em;
   padding: 0.08em 0.42em;
-  font-family: var(--font-mono);
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   font-weight: 500;
   line-height: 1.4;
   color: var(--text-2);
   background: var(--surface-2);
-  border: 1px solid var(--line-strong);
-  border-bottom-width: 2px;
+  border: 1px solid var(--line);
   border-radius: 5px;
 }
 
@@ -177,15 +166,16 @@ button {
 .btn {
   display: inline-flex;
   align-items: center;
+  white-space: nowrap;
   gap: 0.4rem;
-  height: 1.85rem;
-  padding: 0 0.85rem;
-  font-size: 0.8rem;
+  height: 2.5rem;
+  padding: 0 1rem;
+  font-size: 0.9375rem;
   font-weight: 500;
   color: var(--text);
-  background: transparent;
+  background: var(--surface);
   border: 1px solid var(--line-strong);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius);
   box-shadow: none;
   cursor: pointer;
   transition:
@@ -202,21 +192,21 @@ button {
   cursor: not-allowed;
 }
 .btn.primary {
-  color: var(--ink);
-  background: var(--text);
-  border-color: var(--text);
+  color: var(--on-primary);
+  background: var(--primary);
+  border-color: var(--primary);
 }
 .btn.primary:hover:not(:disabled) {
-  background: #d4d4d4;
-  border-color: #d4d4d4;
+  background: var(--primary-hover);
+  border-color: var(--primary-hover);
 }
 .btn.danger {
   color: var(--red);
 }
 .btn.small {
-  height: 1.6rem;
-  padding: 0 0.7rem;
-  font-size: 0.74rem;
+  height: 2rem;
+  padding: 0 0.75rem;
+  font-size: 0.875rem;
 }
 .btn.ghost {
   background: var(--surface-3);
@@ -231,7 +221,7 @@ button {
   display: inline-block;
   width: 0.75rem;
   height: 0.75rem;
-  border: 1.5px solid rgba(237, 237, 237, 0.18);
+  border: 2px solid var(--line);
   border-top-color: var(--text);
   border-radius: 50%;
   animation: spin 0.8s linear infinite;

@@ -44,25 +44,25 @@ function onKey(e: KeyboardEvent) {
         <div class="accent" aria-hidden="true" />
         <div class="head">
           <span class="ring" />
-          <span class="label">conflict · #{{ action.id }}</span>
+          <span class="label">Changed by someone else</span>
         </div>
         <p class="what">{{ action.title }}</p>
-        <h2 id="conflict-q" class="q">Someone changed this after the agent. Keep their change or overwrite it?</h2>
+        <h2 id="conflict-q" class="q">Someone changed this after Grok. Keep their change?</h2>
 
         <div v-if="expected || actual" class="compare">
           <div class="side">
-            <span class="label">agent left it as</span>
+            <span class="label">Grok left it as</span>
             <pre class="mono">{{ expected ?? '—' }}</pre>
           </div>
           <div class="side now">
-            <span class="label">it is now</span>
+            <span class="label">It is now</span>
             <pre class="mono">{{ actual ?? '—' }}</pre>
           </div>
         </div>
         <p v-if="diff" class="diff mono">{{ diff }}</p>
 
         <div class="buttons">
-          <span class="esc"><span class="kbd">Esc</span> decide later</span>
+          <span class="esc"><span class="kbd">Esc</span> to decide later</span>
           <button class="btn ghost" :disabled="busy" @click="emit('choose', 'overwrite')">Overwrite</button>
           <button ref="keepBtn" class="btn primary" :disabled="busy" @click="emit('choose', 'keep')">
             Keep their change
@@ -81,7 +81,7 @@ function onKey(e: KeyboardEvent) {
   display: grid;
   place-items: center;
   padding: 2rem;
-  background: rgba(13, 13, 15, 0.72);
+  background: var(--scrim);
 }
 .dialog {
   position: relative;
@@ -140,7 +140,7 @@ function onKey(e: KeyboardEvent) {
   border-radius: var(--radius-inner);
 }
 .side.now {
-  border-color: rgba(252, 187, 0, 0.35);
+  border-color: color-mix(in srgb, var(--amber) 40%, transparent);
 }
 pre {
   margin: 0.35rem 0 0;

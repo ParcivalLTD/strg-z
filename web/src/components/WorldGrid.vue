@@ -512,7 +512,7 @@ onBeforeUnmount(() => {
   padding: 0.12rem 0.4rem;
   color: var(--text-2);
   background: var(--amber-soft);
-  border: 1px solid rgba(252, 187, 0, 0.25);
+  border: 1px solid color-mix(in srgb, var(--amber) 40%, transparent);
   border-radius: var(--radius-pill);
 }
 .edit {
@@ -587,12 +587,12 @@ onBeforeUnmount(() => {
 .pill.hold {
   color: var(--amber);
   background: var(--amber-soft);
-  border-color: rgba(252, 187, 0, 0.28);
+  border-color: color-mix(in srgb, var(--amber) 40%, transparent);
 }
 .pill.ok {
   color: var(--green);
   background: var(--green-soft);
-  border-color: rgba(0, 210, 148, 0.28);
+  border-color: color-mix(in srgb, var(--green) 40%, transparent);
 }
 .pill.sent {
   color: var(--text-2);
