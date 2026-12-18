@@ -13,10 +13,10 @@
 1. **`backend/voice/agent.py`** — LiveKit voice agent worker powered by Mazed Percept-1:
    - Joins LiveKit room `strgz-demo`.
    - Registers 4 `@function_tool` tools calling our local FastAPI backend (`http://127.0.0.1:8000`):
-     - `run_task(instruction: str)` → triggers `POST /api/agent/run` (so the judge can speak tasks aloud!)
+     - `run_task(instruction: str)` → triggers `POST /api/agent/run` with `{"text": instruction, "wait": True}` (so the judge can speak tasks aloud!)
      - `list_recent(limit: int = 6)` → calls `GET /api/actions` and summarizes recent actions with IDs, titles, colours, statuses.
-     - `rewind(to_id: int = 0)` → calls `POST /api/rewind` (`to_id=0` = *"Undo everything since I sat down!"*) and speaks back what was undone and whether any `conflict` or `red` item appeared.
-     - `confirm_action(action_id: int, approve: bool)` → calls `POST /api/confirm/{action_id}` (for red ask-first actions!) or `resolve_conflict(action_id: int, choice: str)` → `POST /api/conflict/{action_id}`.
+     - `rewind(to_id: int = 0)` → calls `POST /api/rewind` with `{"to_id": to_id}` (`to_id=0` = *"Undo everything since I sat down!"*) and speaks back what was undone and whether any `conflict` or `red` item appeared.
+     - `confirm_action(action_id: int, approve: bool)` → calls `POST /api/confirm/{action_id}` with `{"approve": approve}` (for red ask-first actions!) and `resolve_conflict(action_id: int, choice: str)` → `POST /api/conflict/{action_id}` with `{"choice": choice}` (`"keep"` or `"overwrite"`).
    - Subscribes to `GET /api/events` (SSE) in the background so whenever a **`pending` red action** or **`conflict`** appears on the journal, the voice agent **proactively speaks aloud** to the user: *"Hold on — sending that unheld email cannot be taken back. Should I allow it or block it?"*
 2. **Backend Token Endpoint in `backend/strgz/server.py`:**
    - `POST /api/voice/token` → generates a signed LiveKit JWT (`livekit.api.AccessToken`) for room `strgz-demo` using `LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET` and returns `{"url": settings.livekit_url, "token": jwt, "room": "strgz-demo"}`.
