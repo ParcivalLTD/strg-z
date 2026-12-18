@@ -4,6 +4,7 @@ Guarantees the demo relies on:
 - every undo is verified by re-reading the object; an unverified undo is `failed`, never `undone`
 - conflict check: if the object no longer matches what the agent left, stop and ask (UNDO_CONFLICT)
 - hold, don't send: held actions only happen when their hold ends
+- tools nobody wrote an undo for get one inferred by Grok (`infer.py`), held to the same re-read; else red
 """
 
 import asyncio
@@ -16,6 +17,7 @@ from fastmcp.server.dependencies import get_http_headers
 from fastmcp.server.middleware import Middleware
 
 from .effects import Registry, UndoPlan
+from .infer import Inferred, Inferrer, Snapshot
 from .journal import Journal, now_iso, public
 
 current_agent: contextvars.ContextVar[str | None] = contextvars.ContextVar("current_agent", default=None)
@@ -44,6 +46,8 @@ class Engine:
         self.pending: dict[int, asyncio.Future] = {}
         self.holds: dict[int, asyncio.Task] = {}
         self.rewind_lock = asyncio.Lock()
+        self.inferrer: Inferrer | None = None  # Grok undo inference for unknown tools; None = honest red
+        self._tools: dict[str, dict] | None = None
 
     # --- plumbing ------------------------------------------------------------------------------
 
@@ -78,12 +82,7 @@ class Engine:
         agent = current_agent.get() or _agent_from_request() or "agent"
         found = self.registry.get(name)
         if found is None:
-            # A tool nobody wrote an undo for. Inference comes later; until then it is honest red.
-            result = await call_next(context)
-            self.journal.add(agent=agent, service="unknown", tool=name, title=name, args=args,
-                             result=result.structured_content, colour="red", status="done",
-                             note="No undo known for this tool")
-            return result
+            return await self._handle_unknown(agent, name, args, context, call_next)
 
         ns, spec = found
         row_id = None
@@ -111,6 +110,52 @@ class Engine:
             row = self.journal.add(**row_fields)
         if plan.hold:
             self._schedule_release(row["id"], self.hold_seconds)
+        return result
+
+    # --- tools nobody wrote an undo for -----------------------------------------------------------
+
+    async def _tool_infos(self) -> dict[str, dict]:
+        if self._tools is None:
+            self._tools = {}
+            for t in await self.mcp.list_tools(run_middleware=False):
+                declared = bool(t.annotations and t.annotations.read_only_hint)
+                self._tools[t.name] = {"name": t.name, "description": t.description or "",
+                                       "input_schema": t.parameters,
+                                       "read_only": declared or self.registry.is_read(t.name)}
+        return self._tools
+
+    async def _siblings(self, name: str) -> list[dict]:
+        """Tools on the same mounted server, the only ones an inferred read or undo may use."""
+        prefix = name.split("_", 1)[0] + "_"
+        return [t for n, t in (await self._tool_infos()).items() if n.startswith(prefix)]
+
+    async def _handle_unknown(self, agent: str, name: str, args: dict, context, call_next):
+        info = (await self._tool_infos()).get(name)
+        if info and info["read_only"]:
+            return await call_next(context)
+        if self.inferrer is None:
+            result = await call_next(context)
+            self.journal.add(agent=agent, service="unknown", tool=name, title=name, args=args,
+                             result=result.structured_content, colour="red", status="done",
+                             note="No undo known for this tool")
+            return result
+
+        siblings = await self._siblings(name)
+        try:
+            snap = await self.inferrer.snapshot(name, args, siblings)
+        except Exception as e:  # noqa: BLE001 — a model or read failure must never stop the agent's call
+            snap = Snapshot(problem=f"Grok couldn't plan a read ({e})")
+        result = await call_next(context)
+        if result.is_error:
+            return result
+        res = result.structured_content if isinstance(result.structured_content, dict) else {}
+        try:
+            inf = await self.inferrer.plan(name, args, res, snap, siblings)
+        except Exception as e:  # noqa: BLE001 — the call already happened: log it red rather than lose it
+            inf = Inferred.red(name, f"Grok couldn't infer an undo ({e})")
+        self.journal.add(agent=agent, service="unknown", tool=name, title=inf.title, args=args, result=res,
+                         colour=inf.colour, status="done", undo=inf.undo, read=inf.read, expect=inf.expect,
+                         after=inf.after, note=inf.note)
         return result
 
     async def _ask_first(self, agent: str, ns: str, name: str, args: dict, spec) -> int:
