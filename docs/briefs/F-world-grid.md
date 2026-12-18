@@ -3,6 +3,12 @@
 **Branch:** `feat/world-grid`
 **Owner:** Grok Build Agent F (optional/parallel — huge visual win for second screen!)
 
+> **Wave 2 (runs in parallel with G and H):** you own `backend/strgz/server.py`, `backend/strgz/services/demo.py`,
+> `web/src/components/WorldGrid.vue` and the world-mode part of `web/src/App.vue`. Agent G adds two lines to
+> App.vue (a connection banner) and owns `style.css` stage rules, `Scrubber.vue` and `scripts/demo_reset.sh`;
+> agent H owns `README.md`. Stay out of those so the three PRs merge cleanly. Follow the `strgz-hackathon`
+> skill in `.cursor/skills/`. PR title starts with `Workstream F:`.
+
 ## Why This Matters
 Judges want to SEE real app windows fill up and empty when they drag the slider. GitHub (`github.com/ParcivalLTD/strgz-demo-sandbox`) and Mailpit (`http://localhost:8025`) already have live real browser tabs. For any service running on the built-in `demo` world (Calendar, `#team` Chat, Payments, Drafts) — so you don't need 4 SaaS logins — this gives you a crisp, realistic **4-pane second-screen browser tab (`http://localhost:5173/?world=1`)** that updates instantaneously over SSE as actions happen and rewind!
 
