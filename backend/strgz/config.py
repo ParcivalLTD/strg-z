@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     strgz_hold_seconds: int = 120
     strgz_connector_token: str = ""
     strgz_demo: bool = True  # mount the in-memory demo service (turn off for the real demo)
+    strgz_board: bool = True  # in-memory third-party board nobody wrote an undo for (Grok infers it)
     strgz_confirm_timeout: int = 45  # seconds a red action waits for a human yes/no
 
     xai_api_key: str = ""

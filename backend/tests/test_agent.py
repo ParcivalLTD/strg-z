@@ -1,0 +1,171 @@
+"""The Grok agent loop as an MCP client: cards parse, tool calls land on the timeline, over HTTP too.
+
+The model is scripted here; tests/test_live_grok.py runs the same cards against real Grok.
+"""
+
+import json
+import socket
+import threading
+import time
+from types import SimpleNamespace
+
+import pytest
+import uvicorn
+from fastapi.testclient import TestClient
+from fastmcp import Client
+from mcp.shared.exceptions import MCPError
+
+from strgz import agent
+from strgz.config import Settings
+from strgz.engine import current_agent
+from strgz.server import build_world, create_app
+from strgz.services import demo
+from strgz.thirdparty import board
+
+OFFSITE = [
+    ("demo_create_event", {"title": "Team offsite", "when": "next Friday 10:00"}),
+    ("demo_post_message", {"channel": "#team", "text": "Offsite booked for next Friday 10:00"}),
+    ("demo_charge", {"amount_eur": 150.0, "customer": "Muster GmbH"}),
+    ("demo_send_email", {"to": "anna@example.com", "subject": "Offsite plan", "body": "..."}),
+]
+
+
+class ScriptedGrok:
+    """OpenAI-compatible stand-in: each turn is a list of (tool, args) calls, or the final reply text."""
+
+    def __init__(self, *turns):
+        self.turns, self.requests = list(turns), []
+        self.chat = SimpleNamespace(completions=SimpleNamespace(create=self.create))
+
+    async def create(self, model, messages, tools):
+        self.requests.append({"messages": [dict(m) for m in messages], "tools": tools})
+        turn = self.turns.pop(0)
+        if isinstance(turn, str):
+            msg = SimpleNamespace(content=turn, tool_calls=None)
+        else:
+            msg = SimpleNamespace(content=None, tool_calls=[
+                SimpleNamespace(id=f"call_{i}", function=SimpleNamespace(name=t, arguments=json.dumps(a)))
+                for i, (t, a) in enumerate(turn)])
+        return SimpleNamespace(choices=[SimpleNamespace(message=msg)])
+
+
+def cfg_for(tmp_path, **kw) -> Settings:
+    return Settings(_env_file=None, strgz_db=str(tmp_path / "j.sqlite"), strgz_demo=True, strgz_board=True,
+                    strgz_hold_seconds=30, xai_api_key="", **kw)
+
+
+@pytest.fixture
+def world(tmp_path):
+    demo.reset()
+    board.reset()
+    return build_world(cfg_for(tmp_path))
+
+
+def test_six_cards_one_multi_step():
+    cards = agent.load_cards()
+    assert [c.n for c in cards] == [1, 2, 3, 4, 5, 6]
+    assert all(c.title and len(c.prompt) > 20 for c in cards)
+    offsite = agent.card(4).prompt
+    assert all(w in offsite for w in ("calendar", "#team", "charge", "email"))
+    assert "board" in agent.card(6).prompt
+
+
+async def test_multi_step_card_lands_every_step_on_the_timeline(world):
+    llm = ScriptedGrok(OFFSITE[:2], OFFSITE[2:], "Booked, posted, charged the deposit and emailed Anna.")
+    token = current_agent.set(agent.AGENT)
+    try:
+        async with Client(world.mcp) as client:
+            run = await agent.run_task(agent.card(4).prompt, client, llm, "grok-test")
+    finally:
+        current_agent.reset(token)
+
+    assert [s.tool for s in run.steps] == [t for t, _ in OFFSITE] and all(s.ok for s in run.steps)
+    assert run.reply.startswith("Booked")
+    rows = world.journal.all()
+    assert [(r["agent"], r["tool"]) for r in rows] == [("grok-loop", t) for t, _ in OFFSITE]
+    assert [r["status"] for r in rows] == ["done", "done", "done", "held"]
+
+    tool_names = {t["function"]["name"] for t in llm.requests[0]["tools"]}
+    assert {"demo_create_event", "board_create_card"} <= tool_names
+    fed_back = [m for m in llm.requests[1]["messages"] if m["role"] == "tool"]
+    assert [m["tool_call_id"] for m in fed_back] == ["call_0", "call_1"]
+    assert json.loads(fed_back[0]["content"])["title"] == "Team offsite"
+
+    results = await world.engine.rewind(0)
+    assert all(r["status"] == "undone" for r in results)
+
+
+async def test_tool_errors_go_back_to_grok_and_the_loop_carries_on(world):
+    llm = ScriptedGrok([("demo_rename_event", {"event_id": "nope", "title": "x"})],
+                       [("demo_post_message", {"channel": "#team", "text": "couldn't find it"})],
+                       "Couldn't find that event, told the team.")
+    async with Client(world.mcp) as client:
+        run = await agent.run_task("rename it", client, llm, "grok-test")
+
+    assert [s.ok for s in run.steps] == [False, True]
+    assert run.steps[0].result.startswith("Error")
+    assert llm.requests[1]["messages"][-1]["content"].startswith("Error")
+
+
+async def test_loop_stops_after_max_steps(world):
+    llm = ScriptedGrok(*[[("demo_get_event", {"event_id": "x"})]] * 3)
+    async with Client(world.mcp) as client:
+        run = await agent.run_task("loop", client, llm, "grok-test", max_steps=3)
+    assert len(run.steps) == 3 and run.reply.startswith("Stopped")
+
+
+@pytest.fixture
+def http_server(tmp_path):
+    demo.reset()
+    board.reset()
+    app = create_app(cfg_for(tmp_path, strgz_connector_token="s3cret"))
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    deadline = time.time() + 10
+    while not server.started and time.time() < deadline:
+        time.sleep(0.05)
+    yield app.state.world, f"http://127.0.0.1:{port}/mcp"
+    server.should_exit = True
+    thread.join(5)
+
+
+async def test_grok_calls_tools_through_the_mcp_endpoint(http_server):
+    world, url = http_server
+    llm = ScriptedGrok([("demo_post_message", {"channel": "#team", "text": "Stand-up: shipped"})], "Posted.")
+
+    async with agent.connect(url, "s3cret") as client:
+        run = await agent.run_task(agent.card(2).prompt, client, llm, "grok-test")
+
+    assert run.steps[0].ok
+    [row] = world.journal.all()
+    assert (row["agent"], row["tool"], row["status"]) == ("grok-loop", "demo_post_message", "done")
+
+
+async def test_mcp_endpoint_rejects_a_missing_token(http_server):
+    _, url = http_server
+    with pytest.raises(MCPError):
+        async with agent.connect(url) as client:
+            await client.list_tools()
+
+
+def test_api_runs_a_card_and_lists_cards(tmp_path):
+    demo.reset()
+    app = create_app(cfg_for(tmp_path))
+    with TestClient(app) as http:
+        assert http.post("/api/agent/run", json={"card": 2}).status_code == 503
+
+        app.state.world.llm = ScriptedGrok([("demo_post_message", {"channel": "#team", "text": "hi"})], "Posted.")
+        cards = http.get("/api/agent/cards").json()
+        assert len(cards["cards"]) == 6 and cards["ready"] is True
+
+        r = http.post("/api/agent/run", json={"card": 2, "wait": True}).json()
+        assert r["state"] == "finished" and r["reply"] == "Posted." and r["steps"][0]["ok"]
+        [row] = http.get("/api/actions").json()["actions"]
+        assert (row["agent"], row["tool"]) == ("grok-loop", "demo_post_message")
+
+        assert http.post("/api/agent/run", json={"card": 99}).status_code == 404
+        assert http.post("/api/agent/run", json={}).status_code == 400
