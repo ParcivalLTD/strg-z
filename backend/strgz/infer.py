@@ -10,7 +10,10 @@ actually show the change (state after the call != snapshot), and on rewind the e
 the snapshot exactly, or the row is `failed`. A wrong guess shows red; it can never look verified.
 """
 
+import asyncio
 import json
+import re
+import shutil
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
@@ -58,6 +61,52 @@ def grok_brain(api_key: str, base_url: str, model: str) -> Brain:
         r = await client.chat.completions.create(model=model, messages=messages, temperature=0,
                                                  response_format={"type": "json_object"})
         return json.loads(r.choices[0].message.content or "{}")
+
+    return ask
+
+
+_FENCE = re.compile(r"^```(?:json)?\s*|\s*```$", re.MULTILINE)
+
+
+def _extract_json(raw: str) -> dict:
+    text = _FENCE.sub("", raw.strip()).strip()
+    try:
+        parsed = json.loads(text)
+    except json.JSONDecodeError:
+        m = re.search(r"\{.*\}", text, re.DOTALL)
+        if not m:
+            raise InferenceError(f"Grok CLI did not return JSON: {raw[:200]!r}") from None
+        parsed = json.loads(m.group(0))
+    if not isinstance(parsed, dict):
+        raise InferenceError(f"Grok CLI returned {type(parsed).__name__}, expected dict")
+    return parsed
+
+
+def grok_cli_brain(binary: str | None = None, timeout: float = 30.0) -> Brain:
+    """Use the signed-in Grok Build CLI (`grok -p`) when no standalone XAI_API_KEY is available."""
+    exe = binary or shutil.which("grok")
+    if not exe:
+        raise InferenceError("grok CLI not found on PATH")
+
+    async def ask(messages: list[dict]) -> dict:
+        system = "\n\n".join(m["content"] for m in messages if m.get("role") == "system")
+        user = "\n\n".join(m["content"] for m in messages if m.get("role") != "system")
+        proc = await asyncio.create_subprocess_exec(
+            exe, "-p", user, "--system-prompt", system,
+            "--tools", "", "--no-memory", "--disable-web-search", "--max-turns", "1",
+            "--output-format", "json",
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+        )
+        try:
+            stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=timeout)
+        except TimeoutError as e:
+            proc.kill()
+            raise InferenceError(f"Grok CLI timed out after {timeout}s") from e
+        if proc.returncode != 0:
+            raise InferenceError(f"Grok CLI exited {proc.returncode}: {stderr.decode(errors='replace')[:200]}")
+        envelope = json.loads(stdout.decode(errors="replace") or "{}")
+        content = envelope.get("result") or envelope.get("text") or ""
+        return _extract_json(content)
 
     return ask
 

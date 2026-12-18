@@ -19,6 +19,7 @@ class Settings(BaseSettings):
     xai_api_key: str = ""
     xai_base_url: str = "https://api.x.ai/v1"
     xai_model: str = "grok-4.7"
+    strgz_use_grok_cli: bool = False  # use local `grok` Build CLI when XAI_API_KEY is unset
 
     google_client_secrets: str = "./secrets/google_client.json"
     google_token: str = "./secrets/google_token.json"
