@@ -28,8 +28,8 @@ function show(v: unknown): string | null {
   return JSON.stringify(v, null, 2)
 }
 
-const expected = computed(() => show(props.action?.result?.expected))
-const actual = computed(() => show(props.action?.result?.actual))
+const expected = computed(() => show(props.action?.verify?.expected ?? props.action?.result?.expected))
+const actual = computed(() => show(props.action?.verify?.actual ?? props.action?.result?.actual))
 const diff = computed(() => props.action?.verify?.diff ?? null)
 
 function onKey(e: KeyboardEvent) {
