@@ -207,7 +207,7 @@ onBeforeUnmount(() => cleanup(false))
     <button
       type="button"
       class="btn voice-btn"
-      :class="{ primary: state === 'idle' || state === 'error', live: state === 'live' }"
+      :class="{ live: state === 'live' }"
       :disabled="state === 'connecting'"
       :title="error || 'LiveKit voice with Mazed Percept-1'"
       @click="onPrimary"
@@ -233,7 +233,7 @@ onBeforeUnmount(() => cleanup(false))
   height: 2.05rem;
   padding: 0 1rem;
   font-size: 0.82rem;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius);
   box-shadow: none;
 }
 .voice-btn.live {
@@ -245,7 +245,7 @@ onBeforeUnmount(() => cleanup(false))
   width: 0.42rem;
   height: 0.42rem;
   border-radius: 50%;
-  background: var(--ink);
+  background: currentColor;
   flex: none;
 }
 .voice.connecting .pulse {
@@ -263,7 +263,7 @@ onBeforeUnmount(() => cleanup(false))
   animation: none;
 }
 .voice.error .voice-btn {
-  border-color: rgba(251, 44, 54, 0.5);
+  border-color: var(--red);
 }
 .heard,
 .err {
