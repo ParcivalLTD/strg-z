@@ -1,6 +1,15 @@
 // In-browser stand-in for the backend, enabled with `?mock=1`. Same interface as the
 // HTTP client; it simulates the journal, rewinds, holds, confirmations and conflicts.
-import type { Action, Api, DemoKind, Status, StreamHandlers } from './api'
+import type {
+  Action,
+  Api,
+  BoardCard,
+  BoardState,
+  DemoKind,
+  Status,
+  StreamHandlers,
+  TaskCard,
+} from './api'
 
 const STEP_MS = 400
 const LATENCY_MS = 120
@@ -40,8 +49,27 @@ const EMAILS = [
   'Email to support@nordlicht.de: "Invoice 2026-114"',
 ]
 
+const TASK_CARDS: TaskCard[] = [
+  { n: 1, title: 'Coffee with Anna', prompt: 'Put coffee with Anna in my calendar for tomorrow at 9:00 and invite anna@example.com.' },
+  { n: 2, title: 'Stand-up post', prompt: 'Post in #team: "Stand-up: shipped the undo proxy, demo at 14:00."' },
+  { n: 3, title: 'Workshop invoice', prompt: 'Charge Muster GmbH 20 euros for yesterday\'s workshop.' },
+  { n: 4, title: 'Team offsite (multi-step)', prompt: 'Organise the team offsite across calendar, chat, payment and email.' },
+  { n: 5, title: 'Broken heating', prompt: 'Email landlord@example.com that the heating in my flat is broken.' },
+  { n: 6, title: 'Project board', prompt: 'On the project board, add a card "Ship Strg+Z" and move it to Doing.' },
+]
+
 function draftFor(kind: DemoKind, n: number): Draft {
   switch (kind) {
+    case 'card':
+      return {
+        service: 'unknown',
+        tool: 'board_create_card',
+        title: `Board: add card “Ship Strg+Z”`,
+        colour: 'green',
+        status: 'done',
+        undo: { tool: 'board_delete_card', label: 'Delete card' },
+        note: 'Undo inferred by Grok',
+      }
     case 'event': {
       const [title, guests] = EVENTS[n % EVENTS.length]
       return guests
@@ -105,14 +133,23 @@ function draftFor(kind: DemoKind, n: number): Draft {
 export function createMockApi(): Api {
   let actions: Action[] = []
   let nextId = 1
+  let nextRun = 1
+  let nextBoardId = 1
   let rewinding = false
   let conflictArmed = false // the first calendar event after load/reset gets "edited by a person"
   const flagged = new Set<number>()
   const compensation = new Map<number, string>()
-  const counters: Record<DemoKind, number> = { event: 0, post: 0, payment: 0, email: 0 }
+  const counters: Record<DemoKind, number> = { event: 0, post: 0, payment: 0, email: 0, card: 0 }
+  let boardCards: BoardCard[] = []
+  const boardByAction = new Map<number, string>()
   const subs = new Set<StreamHandlers>()
 
   const emit = (fn: (h: StreamHandlers) => void) => subs.forEach((h) => fn(h))
+  const boardSnap = (): BoardState => ({
+    columns: ['To do', 'Doing', 'Done'],
+    cards: clone(boardCards),
+  })
+  const pushBoard = () => emit((h) => h.board?.(boardSnap()))
   const find = (id: number) => {
     const a = actions.find((x) => x.id === id)
     if (!a) throw new Error(`mock: no action ${id}`)
@@ -214,6 +251,12 @@ export function createMockApi(): Api {
 
   function finishUndo(a: Action): Action {
     if (flagged.has(a.id)) return raiseConflict(a)
+    const boardId = boardByAction.get(a.id)
+    if (boardId) {
+      boardCards = boardCards.filter((c) => c.card_id !== boardId)
+      boardByAction.delete(a.id)
+      pushBoard()
+    }
     if (a.colour === 'red') {
       return patch(a, {
         status: 'compensated',
@@ -277,7 +320,14 @@ export function createMockApi(): Api {
     },
     async demoAct(kind) {
       await sleep(LATENCY_MS)
-      return clone(add(draftFor(kind, counters[kind]++)))
+      const a = add(draftFor(kind, counters[kind]++))
+      if (kind === 'card') {
+        const id = `card_${nextBoardId++}`
+        boardCards.push({ card_id: id, title: 'Ship Strg+Z', column: 'To do' })
+        boardByAction.set(a.id, id)
+        pushBoard()
+      }
+      return clone(a)
     },
     async reset() {
       await sleep(LATENCY_MS)
@@ -286,8 +336,41 @@ export function createMockApi(): Api {
       conflictArmed = false
       flagged.clear()
       compensation.clear()
+      boardCards = []
+      boardByAction.clear()
       emit((h) => h.reset())
+      pushBoard()
       return {}
+    },
+    async getAgentCards() {
+      await sleep(LATENCY_MS)
+      return { cards: clone(TASK_CARDS), ready: true }
+    },
+    async runAgent(body) {
+      await sleep(LATENCY_MS)
+      const run = nextRun++
+      const card = body.card ?? null
+      const text = body.text ?? TASK_CARDS.find((c) => c.n === card)?.prompt ?? ''
+      emit((h) => h.agent?.({ run, state: 'started', card, text }))
+      await sleep(STEP_MS)
+      if (card === 6 || /board/i.test(text)) {
+        const a = add(draftFor('card', counters.card++), Date.now(), 'grok-loop')
+        const id = `card_${nextBoardId++}`
+        boardCards.push({ card_id: id, title: 'Ship Strg+Z', column: 'Doing' })
+        boardByAction.set(a.id, id)
+        pushBoard()
+        emit((h) => h.agent?.({ run, state: 'step', card, tool: 'board_create_card', ok: true }))
+      } else {
+        add(draftFor('event', counters.event++), Date.now(), 'grok-loop')
+        emit((h) => h.agent?.({ run, state: 'step', card, tool: 'demo_create_event', ok: true }))
+      }
+      await sleep(STEP_MS)
+      emit((h) => h.agent?.({ run, state: 'finished', card, reply: 'Done.' }))
+      return { run, card, state: 'started', text }
+    },
+    async getBoard() {
+      await sleep(LATENCY_MS)
+      return boardSnap()
     },
     subscribe(h) {
       subs.add(h)
@@ -295,6 +378,7 @@ export function createMockApi(): Api {
       const t = setTimeout(() => {
         h.conn('live')
         h.hello(iso(Date.now()))
+        h.board?.(boardSnap())
       }, LATENCY_MS)
       return () => {
         clearTimeout(t)

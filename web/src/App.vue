@@ -13,6 +13,8 @@ import {
   undoLast,
 } from './timeline'
 import AppHeader from './components/AppHeader.vue'
+import TaskCards from './components/TaskCards.vue'
+import ServicePanel from './components/ServicePanel.vue'
 import ActionRow from './components/ActionRow.vue'
 import Scrubber from './components/Scrubber.vue'
 import ConflictDialog from './components/ConflictDialog.vue'
@@ -73,7 +75,7 @@ function onKey(e: KeyboardEvent) {
   undoLast()
 }
 
-const DEMO_KINDS: DemoKind[] = ['event', 'post', 'payment', 'email']
+const DEMO_KINDS: DemoKind[] = ['event', 'post', 'payment', 'email', 'card']
 
 let unsubscribe: (() => void) | undefined
 onMounted(() => {
@@ -89,33 +91,38 @@ onBeforeUnmount(() => {
 <template>
   <div class="app">
     <AppHeader />
+    <TaskCards />
 
     <main class="timeline">
-      <div class="page">
-        <div v-if="actions.length" class="cols label" aria-hidden="true">
-          <span>time</span>
-          <span>service</span>
-          <span>action · undo</span>
-          <span>class</span>
-          <span class="right">status</span>
+      <div class="page split">
+        <div class="journal">
+          <div v-if="actions.length" class="cols label" aria-hidden="true">
+            <span>time</span>
+            <span>service</span>
+            <span>action · undo</span>
+            <span>class</span>
+            <span class="right">status</span>
+          </div>
+
+          <TransitionGroup name="row" tag="div" class="rows" :class="{ none: !actions.length }">
+            <ActionRow
+              v-for="a in newestFirst"
+              :key="a.id"
+              :action="a"
+              :preview="previewIds.has(a.id)"
+              :busy="busy.has(a.id)"
+              @confirm="(approve) => withBusy(a.id, () => confirm(a.id, approve))"
+              @conflict="openConflict(a.id)"
+            />
+          </TransitionGroup>
+
+          <div v-if="!actions.length" class="empty">
+            <div class="empty-caps"><span class="kbd big">Strg</span><span class="kbd big">Z</span></div>
+            <p>Nothing has happened yet. Click a task card above.</p>
+          </div>
         </div>
 
-        <TransitionGroup name="row" tag="div" class="rows" :class="{ none: !actions.length }">
-          <ActionRow
-            v-for="a in newestFirst"
-            :key="a.id"
-            :action="a"
-            :preview="previewIds.has(a.id)"
-            :busy="busy.has(a.id)"
-            @confirm="(approve) => withBusy(a.id, () => confirm(a.id, approve))"
-            @conflict="openConflict(a.id)"
-          />
-        </TransitionGroup>
-
-        <div v-if="!actions.length" class="empty">
-          <div class="empty-caps"><span class="kbd big">Strg</span><span class="kbd big">Z</span></div>
-          <p>Nothing has happened yet. Give the agent a task.</p>
-        </div>
+        <ServicePanel class="services" />
       </div>
     </main>
 
@@ -147,7 +154,7 @@ onBeforeUnmount(() => {
 .app {
   height: 100%;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
 }
 .timeline {
   overflow-y: auto;
@@ -159,6 +166,31 @@ onBeforeUnmount(() => {
   max-width: var(--page);
   margin: 0 auto;
   padding: 1.25rem 1.5rem 2rem;
+}
+.page.split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem);
+  gap: 1rem;
+  align-items: start;
+}
+.journal {
+  min-width: 0;
+}
+.services {
+  position: sticky;
+  top: 0.75rem;
+  max-height: calc(100vh - 14rem);
+}
+
+@media (max-width: 960px) {
+  .page.split {
+    grid-template-columns: 1fr;
+  }
+  .services {
+    position: static;
+    max-height: none;
+    order: -1;
+  }
 }
 .cols {
   display: grid;

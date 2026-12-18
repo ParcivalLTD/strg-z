@@ -1,6 +1,16 @@
 // Timeline state: the journal mirrored from the backend, plus rewind progress.
 import { computed, reactive, ref, shallowRef } from 'vue'
-import { api, type Action, type Colour, type ConflictChoice, type ConnState, type DemoKind } from './api'
+import {
+  api,
+  type Action,
+  type AgentEvent,
+  type BoardState,
+  type Colour,
+  type ConflictChoice,
+  type ConnState,
+  type DemoKind,
+  type TaskCard,
+} from './api'
 
 /** Rows a rewind acts on (contract: "status is done or held"). */
 export const rewindable = (a: Action) => a.status === 'done' || a.status === 'held'
@@ -11,6 +21,18 @@ export const conn = ref<ConnState>('connecting')
 const skew = ref(0)
 export const now = ref(Date.now())
 setInterval(() => (now.value = Date.now() + skew.value), 250)
+
+/** Six task cards from GET /api/agent/cards; null until loaded. */
+export const taskCards = ref<TaskCard[] | null>(null)
+export const agentReady = ref(false)
+/** Live agent run from SSE `agent` events — drives the spinner on the clicked card. */
+export const agentRun = ref<AgentEvent | null>(null)
+export const agentRunning = computed(
+  () => agentRun.value?.state === 'started' || agentRun.value?.state === 'step',
+)
+
+const EMPTY_BOARD: BoardState = { columns: ['To do', 'Doing', 'Done'], cards: [] }
+export const board = ref<BoardState>(EMPTY_BOARD)
 
 export const toast = shallowRef<{ text: string; kind: 'info' | 'error'; key: number } | null>(null)
 let toastTimer: ReturnType<typeof setTimeout> | undefined
@@ -72,6 +94,36 @@ async function load() {
   }
 }
 
+async function loadCards() {
+  try {
+    const { cards, ready } = await api.getAgentCards()
+    taskCards.value = cards
+    agentReady.value = ready
+  } catch {
+    taskCards.value = taskCards.value ?? []
+    agentReady.value = false
+  }
+}
+
+async function loadBoard() {
+  try {
+    board.value = await api.getBoard()
+  } catch {
+    board.value = EMPTY_BOARD
+  }
+}
+
+function onAgent(e: AgentEvent) {
+  agentRun.value = e
+  if (e.state === 'finished' || e.state === 'failed') {
+    if (e.state === 'failed' && e.error) say(`Agent failed: ${e.error}`, 'error')
+    // Keep the finished/failed state briefly so the spinner can settle, then clear.
+    setTimeout(() => {
+      if (agentRun.value?.run === e.run) agentRun.value = null
+    }, 1200)
+  }
+}
+
 function beginRewind(toId: number) {
   if (rewinding.value?.toId === toId) return
   rewinding.value = { toId, targets: actions.value.filter((a) => a.id > toId && rewindable(a)).map((a) => a.id) }
@@ -79,20 +131,29 @@ function beginRewind(toId: number) {
 
 export function connect() {
   load()
+  loadCards()
+  loadBoard()
   return api.subscribe({
     conn: (s) => (conn.value = s),
     hello: (iso) => {
       syncClock(iso)
       load() // resync anything missed while the stream was down
+      loadBoard()
     },
     action: upsert,
     reset: () => {
       byId.clear()
       rewinding.value = null
+      agentRun.value = null
+      board.value = EMPTY_BOARD
     },
     rewind: (e) => {
       if (e.state === 'started') beginRewind(e.to_id)
       else rewinding.value = null
+    },
+    agent: onAgent,
+    board: (b) => {
+      board.value = b
     },
   })
 }
@@ -140,4 +201,26 @@ export const reset = () =>
     await api.reset()
     byId.clear()
     rewinding.value = null
+    agentRun.value = null
+    board.value = EMPTY_BOARD
   })
+
+/** Start a task card; spinner follows SSE `agent` events for that run. */
+export async function runCard(n: number) {
+  if (agentRunning.value) return
+  if (!agentReady.value) {
+    say('Agent is not ready (set XAI_API_KEY or STRGZ_USE_GROK_CLI=1)', 'error')
+    return
+  }
+  try {
+    const started = await api.runAgent({ card: n })
+    agentRun.value = {
+      run: started.run,
+      state: 'started',
+      card: started.card,
+      text: started.text,
+    }
+  } catch (e) {
+    say(`Could not start card ${n}: ${(e as Error).message}`, 'error')
+  }
+}
