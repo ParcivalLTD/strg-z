@@ -1,11 +1,149 @@
 # Strg+Z für die Welt
 
-Undo for AI agents acting in real apps. Every tool call goes through a proxy that logs it, holds what
-can't be taken back, and can rewind everything newest-first, re-reading each service to prove the undo
-worked. If a person changed something after the agent, it stops and asks instead of overwriting them.
+Undo for AI agents acting in real apps.
 
-Built at the Grok Build Hackathon Vienna, 18 Dec 2026. Plan and timeline: [PLAN.md](PLAN.md).
-UI ↔ backend contract: [docs/api.md](docs/api.md).
+**2-min video:** _fill in_ · [Architecture](#architecture)
+
+## The problem
+
+Nobody gives an agent their real inbox, calendar or payment keys, because a wrong action cannot be taken
+back. Existing "agent rewind" tools restore systems they already protect; they do not undo an invite,
+a Slack post, a GitHub push or a Stripe authorisation in someone else's app. Strg+Z sits in front of any
+agent as a proxy: every tool call is logged, held when it would be irreversible, and rewindable with a
+re-read that proves the undo.
+
+## What it does
+
+- **Slider rewind, newest first** — drag the timeline back; each row undoes in reverse order
+  ([`web/src/components/Scrubber.vue`](web/src/components/Scrubber.vue)).
+- **Verified undo** — after every undo the engine re-reads the object; unverified never becomes `undone`
+  ([`backend/strgz/engine.py`](backend/strgz/engine.py)).
+- **Conflict check** — if a person changed the object after the agent, rewind stops and asks keep vs
+  overwrite ([`web/src/components/ConflictDialog.vue`](web/src/components/ConflictDialog.vue)).
+- **Holds and ask-first** — email waits as a draft; Stripe authorises with manual capture; red actions
+  need a human yes before they run.
+- **Undo for unknown tools** — when no hand-written undo exists, Grok proposes a read + reverse call and
+  the re-read proves it ([`backend/strgz/infer.py`](backend/strgz/infer.py), project board in
+  [`backend/strgz/thirdparty/board.py`](backend/strgz/thirdparty/board.py)).
+- **Mazed voice and camera** — speak tasks and rewinds; the agent asks aloud before red actions
+  ([`backend/voice/`](backend/voice/), [`web/src/components/VoiceCallPanel.vue`](web/src/components/VoiceCallPanel.vue)).
+
+## Architecture
+
+```mermaid
+flowchart LR
+    A[Agents: Grok loop · Mazed voice · any MCP client] -->|MCP| P[Strg+Z proxy /mcp]
+    P --> E[Undo engine: plan · hold · ask first]
+    E --> J[(Journal SQLite)]
+    E --> S[Wrappers: Calendar · Gmail · Slack · GitHub · Stripe]
+    E -. unknown tool .-> I[Grok infers read + reverse, re-read proves it]
+    J -->|SSE| U[Timeline + slider UI]
+    U -->|rewind| E
+```
+
+Proxy and API: [`backend/strgz/server.py`](backend/strgz/server.py). Engine:
+[`backend/strgz/engine.py`](backend/strgz/engine.py). Wrappers:
+[`backend/strgz/services/`](backend/strgz/services/). Inference:
+[`backend/strgz/infer.py`](backend/strgz/infer.py). Voice worker: [`backend/voice/`](backend/voice/).
+UI ↔ backend contract: [`docs/api.md`](docs/api.md).
+
+## Real vs simulated
+
+| Real (demo sandboxes) | Simulated |
+|---|---|
+| Google Calendar and Gmail on the demo Google accounts | In-memory demo world (`STRGZ_DEMO`, [`services/demo.py`](backend/strgz/services/demo.py)) |
+| Slack in the demo workspace | Project board standing in for a third-party tool with no hand-written undo ([`thirdparty/board.py`](backend/strgz/thirdparty/board.py)) |
+| GitHub on the sandbox repo `ParcivalLTD/strgz-demo-sandbox` (rewind force-moves branches) | In-browser mock UI (`?mock=1`) — no backend, no secrets |
+| Stripe in **test mode** only (`sk_test_…`; live keys refused) | |
+
+Mailpit (`:8025`) is a local real SMTP inbox used when Google OAuth is not configured.
+
+## Scoring
+
+| Criterion | Weight | Proof in this repo |
+|---|---|---|
+| Agent capability | 30% | Grok runs the six [task cards](docs/task-cards.md) through `/mcp` ([`agent.py`](backend/strgz/agent.py), [PR #2](https://github.com/ParcivalLTD/strg-z/pull/2)); Mazed voice tools call the same API ([PR #3](https://github.com/ParcivalLTD/strg-z/pull/3)); unknown-tool undo via [`infer.py`](backend/strgz/infer.py) |
+| Usefulness & impact | 25% | Real Calendar, Gmail/Mailpit, Slack, GitHub and Stripe test-mode wrappers under one rewind slider; holds keep mail and charges from going out until release |
+| Use of Grok Build | 15% | Parallel workstreams A–F with briefs in [`docs/briefs/`](docs/briefs/), shared skill [`.cursor/skills/strgz-hackathon`](.cursor/skills/strgz-hackathon), PRs #1–#4 merged after tests — see [How it was built](#how-it-was-built) |
+| Creativity | 15% | Holds + ask-first for "irreversible" actions; inferred undo for tools with no `EFFECTS` entry; conflict check that refuses to overwrite a person |
+| Demo & pitch | 15% | Timeline + scrubber ([merge `ui-timeline`](https://github.com/ParcivalLTD/strg-z/commit/6a2ba3b)), clickable task cards and Board panel ([PR #4](https://github.com/ParcivalLTD/strg-z/pull/4)), Mazed call panel; plan and cut order in [PLAN.md](PLAN.md) |
+
+## Quickstart
+
+```bash
+cp .env.example .env        # then fill in the services you want live
+scripts/dev.sh              # API :8000, UI :5173, MCP :8000/mcp
+```
+
+URL modes (UI at `http://localhost:5173/`):
+
+| Query | Effect |
+|---|---|
+| `?dev=1` | Demo buttons and in-memory world tools |
+| `?stage=1` | Projector-friendly stage layout |
+| `?mock=1` | Whole timeline/slider in the browser with a simulated world (no backend) |
+
+```bash
+cd backend && uv run pytest -q && uv run ruff check strgz tests
+```
+
+With `XAI_API_KEY` or `STRGZ_USE_GROK_CLI=1` (signed-in `grok` CLI), run the cards:
+
+```bash
+cd backend && uv run python -m strgz.agent --all     # or --card 4, or free text
+```
+
+Voice (Mazed): `scripts/install_mazed.sh`, set `MAZED_API_KEY` + `LIVEKIT_*`, start the API, then
+`cd backend && uv run python -m voice.agent dev`. UI button **Talk to Strg+Z (Mazed)** joins room
+`strgz-demo` via `POST /api/voice/token`.
+
+## How it was built
+
+Built at the Grok Build Hackathon Vienna, 18 Dec 2026, from the git history below — not from memory.
+
+### Workstreams
+
+| Workstream | Brief | PR | What landed | Verified by (brief gate) |
+|---|---|---|---|---|
+| Core + contract | — | — (main session) | Undo engine, journal, FastAPI `/api` + `/mcp`, demo service, scripts, [`docs/api.md`](docs/api.md) | `pytest` + `ruff` on engine tests |
+| Timeline UI | — | merge `ui-timeline` | Live action timeline, scrubber, conflict dialog | UI build; contract for conflict expected/actual |
+| A Calendar / Gmail / Mailpit | [A](docs/briefs/A-calendar-gmail.md) | — (commit on main) | Google Calendar + Gmail draft hold + Mailpit fallback | [`test_calendar_gmail.py`](backend/tests/test_calendar_gmail.py); `pytest` + `ruff` |
+| B Slack / GitHub | [B](docs/briefs/B-slack-github.md) | — (commit on main) | Slack post/edit undo; GitHub sandbox branch/file undo | [`test_slack_github.py`](backend/tests/test_slack_github.py); `pytest` + `ruff` |
+| C Stripe | [C](docs/briefs/C-stripe.md) | [#1](https://github.com/ParcivalLTD/strg-z/pull/1) | Manual-capture PaymentIntent; cancel/refund verified by re-read | [`test_stripe.py`](backend/tests/test_stripe.py); live test-mode gate; `pytest` + `ruff` |
+| D Agent + infer | [D](docs/briefs/D-agent-loop-and-infer.md) | [#2](https://github.com/ParcivalLTD/strg-z/pull/2) | Grok loop, six task cards, unknown-tool undo inference | [`test_agent.py`](backend/tests/test_agent.py), [`test_infer.py`](backend/tests/test_infer.py); `pytest` + `ruff` |
+| E Mazed voice | [E](docs/briefs/E-mazed-voice.md) | [#3](https://github.com/ParcivalLTD/strg-z/pull/3) | Percept-1 LiveKit worker, token API, call panel | [`test_voice.py`](backend/tests/test_voice.py); `pnpm build`; `pytest` + `ruff` |
+| F Judge UI | [F](docs/briefs/F-world-grid.md)* | [#4](https://github.com/ParcivalLTD/strg-z/pull/4) | Clickable task cards bar + live Board panel | `pnpm build`; board API tests |
+
+\*Brief F's later "world grid" (`?world=1`) is **not** on `main` yet; PR #4 is the earlier F delivery (task cards + Board). Wave-2 briefs G/H/I are open in parallel.
+
+Merge commits: `git log --merges` shows PR #1 (C), #2 (D), #3 (E), #4 (F), plus `ui-timeline`.
+
+### How the work was split
+
+1. **Contract first** — [`docs/api.md`](docs/api.md) and the core engine on main, so every wrapper and the UI
+   shared one shape for actions, colours, holds, conflicts and SSE.
+2. **Parallel briefs** — [`docs/briefs/`](docs/briefs/) A–F, each with owned files so agents did not collide.
+3. **Shared project skill** — every agent loaded [`.cursor/skills/strgz-hackathon`](.cursor/skills/strgz-hackathon)
+   (demo rules, never mock core undo, secrets stay out of git).
+4. **PRs after tests** — C–F merged as PRs #1–#4 once their brief gates passed; A/B landed as agent commits
+   on main with the same pytest/ruff gate.
+
+### Humans vs agents
+
+| Who | What (from the log) |
+|---|---|
+| Human (Julian) | Scaffold, plan/rubric, core engine + demo, timeline UI, API contract, conflict-dialog fix, briefs and skill, Stripe/`grok` CLI zero-key fallback, merge integration |
+| Grok Build agents | Wrappers A–C, agent loop + infer (D), Mazed voice (E), task cards + Board panel (F); commits by `Cursor Agent` on PRs #1–#4; A/B commit messages name Grok Build Agents A/B |
+
+Where the log does not say who did a line of work, it is left out.
+
+### One hard problem
+
+No standalone `XAI_API_KEY` on the laptop. Agent D's loop and unknown-tool inference had to run on the
+signed-in Grok Build CLI instead. A follow-up commit
+([`2fa1c3a`](https://github.com/ParcivalLTD/strg-z/commit/2fa1c3a)) wired `STRGZ_USE_GROK_CLI` so
+`agent.py` / `infer.py` call `grok -p …` headlessly when the API key is empty, and fixed Stripe
+`automatic_payment_methods` so test-mode charges confirm without redirects.
 
 ## Run
 
@@ -16,14 +154,8 @@ cd web && pnpm install && cd ..
 scripts/dev.sh              # API :8000, UI :5173, MCP :8000/mcp
 ```
 
-Without any credentials the in-memory demo service works: open `http://localhost:5173/?dev=1` and use the
-demo buttons, or point any MCP client at `http://localhost:8000/mcp`.
-
-With `XAI_API_KEY` set, Grok runs the six [task cards](docs/task-cards.md) through the proxy:
-
-```bash
-cd backend && uv run python -m strgz.agent --all     # or --card 4, or "any task in words"
-```
+Without credentials the in-memory demo service works: open `http://localhost:5173/?dev=1`. Point any MCP
+client at `http://localhost:8000/mcp`.
 
 ## Layout
 
@@ -33,41 +165,22 @@ backend/strgz/
   effects.py       the contract a service wrapper implements (EffectSpec, UndoPlan, Call)
   journal.py       SQLite action log + event bus
   server.py        FastAPI: /api/* for the UI, /mcp for agents
-  agent.py         Grok agent loop: an MCP client that runs the task cards (CLI + /api/agent/run)
-  infer.py         undo for unknown tools: Grok picks a read + reverse call, the re-read proves it
-  services/demo.py in-memory world; template for the real wrappers
+  agent.py         Grok agent loop: MCP client that runs the task cards (CLI + /api/agent/run)
+  infer.py         undo for unknown tools: Grok picks a read + reverse call; re-read proves it
+  services/        Calendar, Gmail, Mailpit, Slack, GitHub, Stripe, demo
   thirdparty/      in-memory project board with no hand-written undo (exercises infer.py)
 backend/voice/     Mazed Percept-1 LiveKit worker (`python -m voice.agent dev`)
 docs/task-cards.md the six cards the judge picks from
-web/               Vue 3 + Vite timeline, slider, and Mazed call panel
+docs/briefs/       one brief per Grok Build workstream
+web/               Vue 3 + Vite timeline, slider, task cards, Board panel, Mazed call panel
 scripts/           dev, tunnel, reset, google_auth, install_mazed
 ```
-
-Voice (Mazed challenge): `scripts/install_mazed.sh`, fill `MAZED_API_KEY` + `LIVEKIT_*`, run the FastAPI
-server, then `cd backend && uv run python -m voice.agent dev`. The UI button **Talk to Strg+Z (Mazed)**
-joins LiveKit room `strgz-demo` via `POST /api/voice/token`.
 
 ## Adding a service
 
 Copy `services/demo.py`: tools on a `FastMCP` server, an `EFFECTS` entry per world-changing tool that
 returns an `UndoPlan` (undo call, read call, expected state after undo, colour), `READS` for read-only tools,
 and `configured()` checking its env vars. Add the module name to `SERVICES` in `server.py`.
-
-## How it was built
-
-Built solo in the six-hour window (12:00–18:00). Which tool built which part:
-
-| Part | Built with |
-|---|---|
-| Plan, API contract, core engine (`engine.py`, `effects.py`, `journal.py`, `server.py`), demo service, tests, scripts | Grok Build, 12:00–12:40 |
-| Timeline + slider UI (`web/`) | Grok Build subagent, in parallel with the core |
-| Service wrappers: Calendar, Slack, GitHub, Stripe | Grok Build parallel agents — _fill in: agents, branches, commits_ |
-| Grok agent loop + task cards | Grok Build — _fill in_ |
-| Mazed Percept-1 voice agent + call panel | Grok Build — _fill in_ |
-| Unknown-tool undo inference | Grok Build — _fill in_ |
-
-_Fill in before submitting: how the Grok Build agents were split, what each was told, what you changed by
-hand, and a screenshot of the agents window._
 
 ## Tests
 
@@ -77,3 +190,10 @@ cd backend && uv run pytest -q && uv run ruff check strgz tests
 
 The model is scripted in the default tests. `tests/test_live_grok.py` runs all six cards against real Grok
 and rewinds everything; it is skipped without `XAI_API_KEY`.
+
+## What's next
+
+- **Technical:** land the live second-screen world grid (`?world=1`, brief F wave 2) so demo-world Calendar,
+  chat, payments and mail animate beside the slider without four SaaS logins.
+- **Users:** teams that let agents act in customer-facing tools (support refunds, sales outreach, ops) —
+  undo is what makes giving an agent a real inbox acceptable.
