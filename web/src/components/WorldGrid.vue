@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import type { BoardState } from '../api'
 
 /** Live second-screen grid for the in-memory demo world (`?world=1`). */
 
@@ -60,6 +61,7 @@ const EMPTY: WorldState = {
 }
 
 const world = reactive<WorldState>({ ...EMPTY, events: [], messages: [], payments: [], drafts: [], sent: [] })
+const board = reactive<BoardState>({ columns: [], cards: [] })
 const conn = ref<'connecting' | 'live' | 'reconnecting' | 'error'>('connecting')
 const editing = ref<string | null>(null)
 const editBusy = reactive(new Set<string>())
@@ -91,6 +93,20 @@ async function fetchWorld() {
   }
 }
 
+function applyBoard(b: BoardState) {
+  board.columns = b.columns ?? []
+  board.cards = b.cards ?? []
+}
+
+async function fetchBoard() {
+  try {
+    const res = await fetch('/api/board')
+    if (res.ok) applyBoard((await res.json()) as BoardState)
+  } catch {
+    // the board is optional; the other panes keep working without it
+  }
+}
+
 function parse<T>(e: Event): T | null {
   try {
     return JSON.parse((e as MessageEvent<string>).data) as T
@@ -111,6 +127,11 @@ function connectSse() {
     attempt = 0
     conn.value = 'live'
     fetchWorld()
+    fetchBoard()
+  })
+  src.addEventListener('board', (e) => {
+    const b = parse<BoardState>(e)
+    if (b && Array.isArray(b.cards)) applyBoard(b)
   })
   src.addEventListener('world', (e) => {
     const snap = parse<WorldState>(e)
@@ -122,7 +143,9 @@ function connectSse() {
   })
   src.addEventListener('reset', () => {
     apply({ ...EMPTY })
+    applyBoard({ columns: [], cards: [] })
     fetchWorld()
+    fetchBoard()
   })
   src.onerror = () => {
     src.close()
@@ -177,6 +200,12 @@ const paymentsSorted = computed(() =>
 const messagesSorted = computed(() => [...world.messages].sort((a, b) => a.ts.localeCompare(b.ts)))
 const eventsSorted = computed(() => [...world.events].sort((a, b) => a.id.localeCompare(b.id)))
 const draftsSorted = computed(() => [...world.drafts].sort((a, b) => a.draft_id.localeCompare(b.draft_id)))
+const lanes = computed(() =>
+  (board.columns.length ? board.columns : ['To do', 'Doing', 'Done']).map((name) => ({
+    name,
+    cards: board.cards.filter((c) => c.column === name),
+  })),
+)
 const sentSorted = computed(() => [...world.sent].sort((a, b) => a.message_id.localeCompare(b.message_id)))
 
 onMounted(() => {
@@ -184,6 +213,7 @@ onMounted(() => {
   fetchWorld().then((ok) => {
     if (!ok) conn.value = 'error'
   })
+  fetchBoard()
   connectSse()
 })
 onBeforeUnmount(() => {
@@ -336,6 +366,22 @@ onBeforeUnmount(() => {
           <p v-if="!draftsSorted.length && !sentSorted.length" class="empty">Inbox empty.</p>
         </div>
       </section>
+
+      <!-- Board -->
+      <section class="pane board">
+        <header class="pane-head">
+          <span class="app-name">Board</span>
+          <span class="label">{{ board.cards.length }} cards</span>
+        </header>
+        <div class="pane-body lanes">
+          <div v-for="lane in lanes" :key="lane.name" class="lane">
+            <div class="section-label label">{{ lane.name }} · {{ lane.cards.length }}</div>
+            <TransitionGroup name="pop" tag="ul" class="list">
+              <li v-for="c in lane.cards" :key="c.card_id" class="card-b">{{ c.title }}</li>
+            </TransitionGroup>
+          </div>
+        </div>
+      </section>
     </div>
   </div>
 </template>
@@ -388,7 +434,7 @@ onBeforeUnmount(() => {
 
 .grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr 1fr minmax(0, 0.75fr);
   grid-template-rows: 1fr 1fr;
   gap: 1px;
   min-height: 0;
@@ -606,6 +652,26 @@ onBeforeUnmount(() => {
   transition: transform 250ms linear;
 }
 
+.board {
+  grid-column: 3;
+  grid-row: 1 / span 2;
+}
+.lanes {
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+}
+.lane .section-label {
+  margin-bottom: 0.45rem;
+}
+.card-b {
+  padding: 0.6rem 0.75rem;
+  font-size: 0.92rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-inner);
+  background: var(--surface-2);
+}
+
 .empty {
   margin: 1.5rem 0 0;
   font-size: 0.82rem;
@@ -647,6 +713,10 @@ onBeforeUnmount(() => {
   }
   .pane {
     min-height: 16rem;
+  }
+  .board {
+    grid-column: auto;
+    grid-row: auto;
   }
 }
 </style>
