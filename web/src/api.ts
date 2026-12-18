@@ -48,6 +48,12 @@ export interface StreamHandlers {
   conn(state: ConnState): void
 }
 
+export interface VoiceToken {
+  url: string
+  token: string
+  room: string
+}
+
 export interface Api {
   readonly mock: boolean
   getActions(): Promise<{ actions: Action[]; now: string }>
@@ -58,6 +64,10 @@ export interface Api {
   reset(): Promise<unknown>
   /** Subscribe to `/api/events`. Reconnects by itself; returns an unsubscribe function. */
   subscribe(h: StreamHandlers): () => void
+}
+
+export async function fetchVoiceToken(): Promise<VoiceToken> {
+  return req('POST', '/api/voice/token')
 }
 
 async function req<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {

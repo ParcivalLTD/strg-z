@@ -10,9 +10,11 @@ import json
 from contextlib import asynccontextmanager
 from dataclasses import asdict, dataclass
 from typing import Any
+from uuid import uuid4
 
 from fastapi import FastAPI, HTTPException, Request
 from fastmcp import Client, FastMCP
+from livekit.api import AccessToken, VideoGrants
 from pydantic import BaseModel
 from sse_starlette.sse import EventSourceResponse
 
@@ -23,6 +25,8 @@ from .effects import Registry
 from .engine import Engine, UndoMiddleware, current_agent
 from .infer import Inferrer, grok_brain, grok_cli_brain
 from .journal import Bus, Journal, now_iso, public
+
+VOICE_ROOM = "strgz-demo"
 
 # Real wrappers are added here as they land; each is skipped until its credentials are in .env.
 SERVICES = ["calendar", "gmail", "mailpit", "slack", "github", "stripe_"]
@@ -275,6 +279,29 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
                 w.bus.unsubscribe(q)
 
         return EventSourceResponse(gen(), ping=15)
+
+    @app.post("/api/voice/token")
+    def voice_token():
+        """Mint a short-lived LiveKit JWT so the browser can join room strgz-demo."""
+        if not (cfg.livekit_url and cfg.livekit_api_key and cfg.livekit_api_secret):
+            raise HTTPException(503, "LiveKit is not configured (LIVEKIT_URL / API key / secret)")
+        identity = f"web-{uuid4().hex[:10]}"
+        token = (
+            AccessToken(cfg.livekit_api_key, cfg.livekit_api_secret)
+            .with_identity(identity)
+            .with_name("Judge")
+            .with_grants(
+                VideoGrants(
+                    room_join=True,
+                    room=VOICE_ROOM,
+                    can_publish=True,
+                    can_subscribe=True,
+                    can_publish_data=True,
+                )
+            )
+            .to_jwt()
+        )
+        return {"url": cfg.livekit_url, "token": token, "room": VOICE_ROOM}
 
     app.mount("/", BearerGuard(mcp_app, cfg.strgz_connector_token))
     return app

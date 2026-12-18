@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { api } from '../api'
 import { agent, conn, inEffect } from '../timeline'
+import VoiceCallPanel from './VoiceCallPanel.vue'
 
 const connLabel = computed(() => ({ live: 'live', connecting: 'connecting', reconnecting: 'reconnecting' })[conn.value])
 const colours = ['green', 'amber', 'red'] as const
@@ -23,6 +24,7 @@ const colours = ['green', 'amber', 'red'] as const
       </div>
 
       <div class="right">
+        <VoiceCallPanel />
         <div class="counts" title="Actions in effect, by undo class">
           <span class="label">in effect</span>
           <span v-for="c in colours" :key="c" class="count" :class="'c-' + c">
