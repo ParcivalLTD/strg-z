@@ -3,6 +3,7 @@
 .env.*
 !.env.example
 secrets/
+.grok/config.toml
 
 # runtime
 data/
