@@ -18,6 +18,10 @@ uv run python -m strgz.agent --all         # all six, in order
 curl -X POST localhost:8000/api/agent/run -H 'content-type: application/json' -d '{"card": 4}'
 ```
 
+The CLI path runs Grok from `.scratch/grok-agent/` with only the proxy's tools (`search_tool`,
+`use_tool`). Trust the repository in Grok once (accept the prompt when you first run `grok` in the
+repo) so those MCP tools load.
+
 ## 1. Coffee with Anna
 
 > Put coffee with Anna in my calendar for tomorrow at 9:00 and invite anna@example.com.
