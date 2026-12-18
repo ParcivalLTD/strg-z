@@ -345,19 +345,17 @@ onBeforeUnmount(() => {
   height: 100%;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
-  background:
-    radial-gradient(50% 40% at 20% 0%, rgba(255, 255, 255, 0.04), transparent 60%),
-    radial-gradient(40% 35% at 90% 10%, rgba(74, 222, 128, 0.04), transparent 55%),
-    var(--bg);
+  background: var(--bg);
 }
 .top {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  padding: 0.65rem 1rem;
+  height: 52px;
+  padding: 0 1.25rem;
   border-bottom: 1px solid var(--line);
-  background: rgba(8, 8, 8, 0.85);
+  background: var(--bg);
 }
 .brand {
   display: flex;
@@ -366,8 +364,9 @@ onBeforeUnmount(() => {
 }
 .brand .title {
   margin-left: 0.55rem;
-  font-size: 0.85rem;
-  font-weight: 600;
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  font-weight: 500;
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--text-2);
@@ -410,11 +409,11 @@ onBeforeUnmount(() => {
   gap: 0.75rem;
   padding: 0.7rem 1rem 0.55rem;
   border-bottom: 1px solid var(--line);
-  background: rgba(0, 0, 0, 0.25);
+  background: var(--bg);
 }
 .app-name {
   font-size: 0.92rem;
-  font-weight: 600;
+  font-weight: 500;
   letter-spacing: -0.01em;
 }
 .pane-body {
@@ -422,7 +421,7 @@ onBeforeUnmount(() => {
   overflow: auto;
   padding: 0.75rem 1rem 1rem;
   scrollbar-width: thin;
-  scrollbar-color: #2a2a2a transparent;
+  scrollbar-color: var(--surface-3) transparent;
 }
 .feed {
   display: flex;
@@ -443,8 +442,9 @@ onBeforeUnmount(() => {
 .card-ev {
   padding: 0.7rem 0.8rem;
   border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: rgba(0, 0, 0, 0.22);
+  border-radius: var(--radius-inner);
+  background: var(--surface-2);
+  box-shadow: none;
   display: grid;
   gap: 0.35rem;
 }
@@ -466,19 +466,21 @@ onBeforeUnmount(() => {
   padding: 0.12rem 0.4rem;
   color: var(--text-2);
   background: var(--amber-soft);
-  border: 1px solid rgba(251, 191, 36, 0.25);
-  border-radius: 4px;
+  border: 1px solid rgba(252, 187, 0, 0.25);
+  border-radius: var(--radius-pill);
 }
 .edit {
   justify-self: start;
   margin-top: 0.25rem;
+  border-radius: var(--radius-pill);
 }
 
 .msg {
   padding: 0.55rem 0.7rem;
-  border-radius: var(--radius);
-  background: rgba(255, 255, 255, 0.03);
+  border-radius: var(--radius-inner);
+  background: var(--surface-2);
   border: 1px solid var(--line);
+  box-shadow: none;
 }
 .msg-meta {
   display: flex;
@@ -530,24 +532,25 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   height: 1.35rem;
-  padding: 0 0.45rem;
+  padding: 0 0.55rem;
   font-size: 0.66rem;
-  border-radius: 4px;
+  border-radius: var(--radius-pill);
   border: 1px solid transparent;
+  box-shadow: none;
 }
 .pill.hold {
   color: var(--amber);
   background: var(--amber-soft);
-  border-color: rgba(251, 191, 36, 0.28);
+  border-color: rgba(252, 187, 0, 0.28);
 }
 .pill.ok {
   color: var(--green);
   background: var(--green-soft);
-  border-color: rgba(74, 222, 128, 0.28);
+  border-color: rgba(0, 210, 148, 0.28);
 }
 .pill.sent {
   color: var(--text-2);
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--surface-3);
   border-color: var(--line-strong);
 }
 
@@ -560,8 +563,9 @@ onBeforeUnmount(() => {
 .mail-row {
   padding: 0.55rem 0.65rem;
   border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: rgba(0, 0, 0, 0.2);
+  border-radius: var(--radius-inner);
+  background: var(--surface-2);
+  box-shadow: none;
 }
 .mail-line {
   display: grid;
@@ -591,7 +595,7 @@ onBeforeUnmount(() => {
   margin-top: 0.4rem;
   height: 3px;
   border-radius: 2px;
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--line);
   overflow: hidden;
 }
 .fill {
