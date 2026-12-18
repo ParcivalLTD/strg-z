@@ -23,7 +23,7 @@ const skew = ref(0)
 export const now = ref(Date.now())
 setInterval(() => (now.value = Date.now() + skew.value), 250)
 
-/** Six task cards from GET /api/agent/cards; null until loaded. */
+/** Task cards from GET /api/agent/cards; null until loaded. */
 export const taskCards = ref<TaskCard[] | null>(null)
 export const agentReady = ref(false)
 /** Live agent run from SSE `agent` events — drives the spinner on the clicked card. */

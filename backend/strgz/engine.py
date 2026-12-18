@@ -18,13 +18,20 @@ from fastmcp.server.middleware import Middleware
 
 from .effects import Registry, UndoPlan
 from .infer import Inferred, Inferrer, Snapshot
-from .journal import Journal, now_iso, public
+from .journal import IN_EFFECT, Journal, now_iso, public
 
 current_agent: contextvars.ContextVar[str | None] = contextvars.ContextVar("current_agent", default=None)
+
+# The proxy's own tools (an agent looking at or undoing its own actions): never logged, never inferred.
+META_PREFIX = "strgz_"
 
 
 def _agent_from_request() -> str | None:
     return get_http_headers().get("x-agent")  # {} outside an HTTP request
+
+
+def calling_agent() -> str:
+    return current_agent.get() or _agent_from_request() or "agent"
 
 
 def describe_diff(expected: dict | None, actual: dict | None) -> str:
@@ -77,9 +84,9 @@ class Engine:
     async def handle(self, context, call_next):
         name = context.message.name
         args = dict(context.message.arguments or {})
-        if self.registry.is_read(name):
+        if self.registry.is_read(name) or name.startswith(META_PREFIX):
             return await call_next(context)
-        agent = current_agent.get() or _agent_from_request() or "agent"
+        agent = calling_agent()
         found = self.registry.get(name)
         if found is None:
             return await self._handle_unknown(agent, name, args, context, call_next)
@@ -250,6 +257,35 @@ class Engine:
         return public(self.journal.update(id, status="failed",
                                           verify={"ok": False, "diff": describe_diff(row["expect"], now)}))
 
+    # --- an agent fixing its own mistakes --------------------------------------------------------
+
+    def own_actions(self, agent: str, limit: int = 20) -> list[dict]:
+        """The agent's own actions, newest first, with the ids it can pass to undo_own."""
+        rows = [r for r in self.journal.all() if r["agent"] == agent][-limit:]
+        return [{"id": r["id"], "title": r["title"], "service": r["service"], "tool": r["tool"],
+                 "args": r["args"], "status": r["status"], "can_undo": r["status"] in IN_EFFECT}
+                for r in reversed(rows)]
+
+    async def undo_own(self, agent: str, id: int) -> dict:
+        """Undo one action this agent took, with the same conflict check and re-read as the slider.
+
+        An agent may only take back what it did itself: a person's change or another agent's action
+        is never touched. A conflict stops here and is left for the person to resolve.
+        """
+        try:
+            row = self.journal.get(id)
+        except KeyError:
+            raise ToolError(f"There is no action {id}.") from None
+        if row["agent"] != agent:
+            raise ToolError(f"Action {id} was not done by you, so you can't undo it.")
+        if row["status"] not in IN_EFFECT:
+            return {**public(row), "message": f"Action {id} is already {row['status']}; nothing to undo."}
+        async with self.rewind_lock:
+            out = await self.undo_row(row)
+        if out["status"] in ("undone", "compensated"):
+            out = public(self.journal.update(id, note=f"{agent} caught its own mistake and undid this"))
+        return {**out, "message": _undo_message(out)}
+
     async def resolve_conflict(self, id: int, choice: str) -> dict:
         row = self.journal.get(id)
         if row["status"] != "conflict":
@@ -259,6 +295,20 @@ class Engine:
         current = (row["verify"] or {}).get("actual")
         return public(self.journal.update(id, status="done", after=current,
                                           note="Kept the person's change; not undone"))
+
+
+def _undo_message(row: dict) -> str:
+    match row["status"]:
+        case "undone":
+            return "Undone and verified: a re-read shows it is back to how it was."
+        case "compensated":
+            return "Could not be taken back fully; a correction was sent instead."
+        case "conflict":
+            return ("Not undone: someone changed this after you. Leave it and tell the user; "
+                    "they decide whether to keep their change.")
+        case _:
+            diff = (row.get("verify") or {}).get("diff") or "unknown reason"
+            return f"Undo did not verify ({diff}). Tell the user."
 
 
 class UndoMiddleware(Middleware):

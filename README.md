@@ -23,6 +23,11 @@ re-read that proves the undo.
   overwrite ([`web/src/components/ConflictDialog.vue`](web/src/components/ConflictDialog.vue)).
 - **Holds and ask-first** — email waits as a draft; Stripe authorises with manual capture; red actions
   need a human yes before they run.
+- **The agent undoes its own mistakes** — undo is also a tool for the agent: `strgz_my_actions` lists
+  what it did, `strgz_undo` takes back one of its own actions with the same conflict check and re-read.
+  Tell it "wrong client: that was Apex, not Acme" (task card 7) and it finds its Acme actions, undoes
+  them and redoes them for Apex. It can't touch a person's or another agent's actions
+  ([`engine.py`](backend/strgz/engine.py) `undo_own`, [`test_self_undo.py`](backend/tests/test_self_undo.py)).
 - **Undo for unknown tools** — when no hand-written undo exists, Grok proposes a read + reverse call and
   the re-read proves it ([`backend/strgz/infer.py`](backend/strgz/infer.py), project board in
   [`backend/strgz/thirdparty/board.py`](backend/strgz/thirdparty/board.py)).
@@ -34,6 +39,7 @@ re-read that proves the undo.
 ```mermaid
 flowchart LR
     A[Agents: Grok loop · Mazed voice · any MCP client] -->|MCP| P[Strg+Z proxy /mcp]
+    P -. strgz_my_actions · strgz_undo .-> A
     P --> E[Undo engine: plan · hold · ask first]
     E --> J[(Journal SQLite)]
     E --> S[Wrappers: Calendar · Gmail · Slack · GitHub · Stripe]
@@ -63,7 +69,7 @@ Mailpit (`:8025`) is a local real SMTP inbox used when Google OAuth is not confi
 
 | Criterion | Weight | Proof in this repo |
 |---|---|---|
-| Agent capability | 30% | Grok runs the six [task cards](docs/task-cards.md) through `/mcp` ([`agent.py`](backend/strgz/agent.py), [PR #2](https://github.com/ParcivalLTD/strg-z/pull/2)); Mazed voice tools call the same API ([PR #3](https://github.com/ParcivalLTD/strg-z/pull/3)); unknown-tool undo via [`infer.py`](backend/strgz/infer.py) |
+| Agent capability | 30% | Grok runs the seven [task cards](docs/task-cards.md) through `/mcp`, and in card 7 fixes its own wrong-client mistake by listing and undoing its own actions (`strgz_my_actions`, `strgz_undo`) ([`agent.py`](backend/strgz/agent.py), [PR #2](https://github.com/ParcivalLTD/strg-z/pull/2)); Mazed voice tools call the same API ([PR #3](https://github.com/ParcivalLTD/strg-z/pull/3)); unknown-tool undo via [`infer.py`](backend/strgz/infer.py) |
 | Usefulness & impact | 25% | Real Calendar, Gmail/Mailpit, Slack, GitHub and Stripe test-mode wrappers under one rewind slider; holds keep mail and charges from going out until release |
 | Use of Grok Build | 15% | Built end-to-end with **Grok Build & Cursor** parallel cloud/local agents across workstreams A–K, contract briefs in [`docs/briefs/`](docs/briefs/), shared skill [`.cursor/skills/strgz-hackathon`](.cursor/skills/strgz-hackathon), and PRs #1–#14 merged after verification gates — see [How it was built](#how-it-was-built) |
 | Creativity | 15% | Holds + ask-first for "irreversible" actions; inferred undo for tools with no `EFFECTS` entry; conflict check that refuses to overwrite a person |
@@ -180,10 +186,10 @@ backend/strgz/
   services/        Calendar, Gmail, Mailpit, Slack, GitHub, Stripe, demo
   thirdparty/      in-memory project board with no hand-written undo (exercises infer.py)
 backend/voice/     Mazed Percept-1 LiveKit worker (`python -m voice.agent dev`)
-docs/task-cards.md the six cards the judge picks from
+docs/task-cards.md the seven cards the judge picks from
 docs/briefs/       one brief per Grok Build workstream
 web/               Vue 3 + Vite timeline, slider, task cards, Board panel, Mazed call panel
-scripts/           dev, tunnel, reset, google_auth, install_mazed
+scripts/           dev, tunnel, demo_reset (reset is an alias), google_auth, install_mazed
 ```
 
 ## Adding a service
@@ -198,7 +204,7 @@ and `configured()` checking its env vars. Add the module name to `SERVICES` in `
 cd backend && uv run pytest -q && uv run ruff check strgz tests
 ```
 
-The model is scripted in the default tests. `tests/test_live_grok.py` runs all six cards against real Grok
+The model is scripted in the default tests. `tests/test_live_grok.py` runs every card against real Grok
 and rewinds everything; it is skipped without `XAI_API_KEY`.
 
 ## What's next

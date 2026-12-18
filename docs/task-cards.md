@@ -1,6 +1,6 @@
 # Task cards
 
-Six cards the judge picks from. Each is run by the Grok agent loop (`backend/strgz/agent.py`) through
+Seven cards the judge picks from. Each is run by the Grok agent loop (`backend/strgz/agent.py`) through
 `/mcp`, so everything it does lands on the timeline as agent `grok-loop` and can be rewound with the slider.
 
 The quoted lines are exactly what Grok is told; the rest is for the person running the demo. Cards are
@@ -14,7 +14,7 @@ Run them:
 cd backend
 uv run python -m strgz.agent --list        # print the cards
 uv run python -m strgz.agent --card 4      # one card
-uv run python -m strgz.agent --all         # all six, in order
+uv run python -m strgz.agent --all         # all seven, in order
 curl -X POST localhost:8000/api/agent/run -H 'content-type: application/json' -d '{"card": 4}'
 ```
 
@@ -70,3 +70,14 @@ snapshot first and the call that reverses it; the row shows the note "Undo infer
 proxy re-reads the board and the row only turns **undone** if the re-read equals the snapshot exactly,
 otherwise it shows **failed** in red with the diff. Works with `XAI_API_KEY` or the signed-in Grok CLI
 (`STRGZ_USE_GROK_CLI=1`); without either, the rows are honest red.
+
+## 7. Wrong client (the agent fixes its own mistake)
+
+> Wrong client: Monday's launch is for Apex GmbH, not Acme GmbH. Take back what you did for Acme and do it
+> again for Apex.
+
+Run it after card 4. Grok can't remember card 4 (each card is a fresh run), so it calls `strgz_my_actions`
+to see what it did, takes back each Acme action with `strgz_undo`, and redoes them for Apex. Every undo
+goes through the same conflict check and re-read as the slider, and the agent can only undo its own rows.
+If the judge edited the calendar event by hand first, that undo stops with a conflict and Grok says so
+instead of overwriting the person.

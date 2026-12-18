@@ -12,13 +12,12 @@ with an explanation: judges decide in the first 90 seconds.
 
 ## Reset between judges
 
-Rewind first, so the real apps empty out, and only then clear the timeline. A bare `scripts/reset.sh`
-clears only the journal, which would leave old invites and posts in the real apps.
+Rewind first, so the real apps empty out, and only then clear the timeline. `scripts/demo_reset.sh`
+does both (rewinds, overwrites any conflict, rewinds again, then clears the journal); `scripts/reset.sh`
+is an alias for it.
 
 ```bash
-curl -s -XPOST localhost:8000/api/rewind -H 'content-type: application/json' -d '{"to_id":0}' >/dev/null
-# resolve any conflict dialog in the UI ("Overwrite"), and check that the second screen is empty
-scripts/reset.sh
+scripts/demo_reset.sh
 ```
 
 Check the second screen by eye every time. A leftover event from the last judge ruins the "watch it
