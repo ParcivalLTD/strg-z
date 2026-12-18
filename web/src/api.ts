@@ -29,7 +29,7 @@ export interface Action {
   status: Status
   undo: { tool: string; label: string } | null
   note: string | null
-  verify: { ok: boolean; diff: string | null } | null
+  verify: { ok: boolean; diff: string | null; expected?: unknown; actual?: unknown } | null
   hold_until: string | null
 }
 

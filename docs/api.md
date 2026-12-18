@@ -21,7 +21,8 @@ One row in the append-only journal. The UI upserts by `id`.
   "status": "done",                 // see below
   "undo": { "tool": "calendar_delete_event", "label": "Delete event, no notifications" },  // null if none
   "note": "Guests already got the invite",       // caveat shown under the chip, or null
-  "verify": { "ok": true, "diff": null },        // set after a rewind re-read; diff is a short string when not ok
+  "verify": { "ok": true, "diff": null },        // set after a rewind re-read; diff is a short string when not ok;
+                                                 // on "conflict" also "expected" (what the agent left) and "actual" (what is there now)
   "hold_until": null                // ISO time while status is "held" (e.g. email waiting in Drafts)
 }
 ```
