@@ -43,6 +43,13 @@ async def _resolve_channel(channel: str) -> str:
         if not cursor:
             break
     if key not in _channel_cache:
+        default = settings.slack_channel
+        if default:
+            if default.startswith(("C", "G")):
+                return default
+            default_key = default.lstrip("#").lower()
+            if default_key in _channel_cache:
+                return _channel_cache[default_key]
         raise ValueError(f"Slack channel not found: {channel}")
     return _channel_cache[key]
 
