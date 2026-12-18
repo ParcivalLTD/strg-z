@@ -16,7 +16,6 @@ import re
 import shutil
 import stat
 import sys
-import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -36,9 +35,15 @@ CARDS = ROOT / "docs" / "task-cards.md"
 MAX_STEPS = 12
 ZONE = ZoneInfo("Europe/Vienna")
 DEFAULT_MCP_URL = "http://127.0.0.1:8000/mcp"
+# "" is not an empty allowlist — Grok still gets built-in grep/read_file/list_dir; these two meta-tools are how it finds and calls MCP tools.
+CLI_TOOLS = "search_tool,use_tool"
+TRUST_ERROR = (
+    "Grok does not trust this repository yet: run grok once in the repo folder and accept the trust prompt"
+)
 
-# Workspace outside the repo: only .grok/config.toml, no project skills (grok walks parents).
+# Workspace inside the repo (trusted subfolder): holds generated .grok/config.toml with X-Agent=grok-loop.
 _CLI_WORKSPACE: Path | None = None
+_CLI_TRUSTED: bool | None = None
 
 SYSTEM = """You are an assistant acting in the user's real apps through tools.
 Do the task you are given completely, calling as many tools as it takes, one after another, then reply with
@@ -108,16 +113,18 @@ def grok_cli_available() -> bool:
 
 
 def _cli_workspace() -> Path:
+    """Trusted repo subfolder for the CLI: Grok skips project-scoped MCP when cwd is untrusted."""
     global _CLI_WORKSPACE
     if _CLI_WORKSPACE is None:
-        _CLI_WORKSPACE = Path(tempfile.mkdtemp(prefix="strgz-agent-"))
-        (_CLI_WORKSPACE / ".grok").mkdir()
+        _CLI_WORKSPACE = ROOT / ".scratch" / "grok-agent"
+        _CLI_WORKSPACE.mkdir(parents=True, exist_ok=True)
+        (_CLI_WORKSPACE / ".grok").mkdir(exist_ok=True)
     return _CLI_WORKSPACE
 
 
 def write_cli_config(mcp_url: str = DEFAULT_MCP_URL, token: str = "",
                      workspace: Path | None = None) -> Path:
-    """Write `.grok/config.toml` (mode 600) in a temp dir outside the repo; return the config path."""
+    """Write `.grok/config.toml` (mode 600) under the CLI workspace; return the config path."""
     root = workspace or _cli_workspace()
     path = root / ".grok" / "config.toml"
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -133,6 +140,33 @@ def write_cli_config(mcp_url: str = DEFAULT_MCP_URL, token: str = "",
     path.write_text("\n".join(lines) + "\n")
     path.chmod(stat.S_IRUSR | stat.S_IWUSR)  # 0o600; never log the token
     return path
+
+
+async def _ensure_cli_trusted(exe: str, workspace: Path) -> None:
+    """Fail fast when Grok would skip the proxy MCP because the folder is untrusted."""
+    global _CLI_TRUSTED
+    if _CLI_TRUSTED is True:
+        return
+    if _CLI_TRUSTED is False:
+        raise RuntimeError(TRUST_ERROR)
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            exe, "inspect",
+            cwd=str(workspace),
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        )
+        stdout, stderr = await proc.communicate()
+    except OSError:
+        return
+    if proc.returncode != 0:
+        return
+    out = (stdout or b"").decode(errors="replace") + (stderr or b"").decode(errors="replace")
+    if "Project trusted: no" in out:
+        _CLI_TRUSTED = False
+        raise RuntimeError(TRUST_ERROR)
+    if "Project trusted: yes" in out:
+        _CLI_TRUSTED = True
 
 
 def _steps_from_journal(journal: Journal, after_id: int) -> list[Step]:
@@ -169,6 +203,7 @@ async def run_task_cli(text: str, *, max_steps: int = MAX_STEPS,
     cfg = settings or default_settings
     config_path = write_cli_config(mcp_url, cfg.strgz_connector_token)
     cwd = config_path.parent.parent
+    await _ensure_cli_trusted(exe, cwd)
     log, own = _journal_for(cfg, journal)
     try:
         after_id = max((r["id"] for r in log.all()), default=0)
@@ -177,7 +212,7 @@ async def run_task_cli(text: str, *, max_steps: int = MAX_STEPS,
             exe, "-p", text,
             "--system-prompt", SYSTEM.format(now=now),
             "--always-approve", "--no-memory", "--disable-web-search",
-            "--tools", "", "--max-turns", str(max_steps), "--output-format", "json",
+            "--tools", CLI_TOOLS, "--max-turns", str(max_steps), "--output-format", "json",
             cwd=str(cwd), stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
         )
         try:
