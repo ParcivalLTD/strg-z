@@ -61,4 +61,5 @@ is a correction email.
 Two calls on the board, which has no hand-written undo. For each one Grok picks a read-only tool to
 snapshot first and the call that reverses it; the row shows the note "Undo inferred by Grok". On rewind the
 proxy re-reads the board and the row only turns **undone** if the re-read equals the snapshot exactly,
-otherwise it shows **failed** in red with the diff. Needs `XAI_API_KEY`; without it the rows are honest red.
+otherwise it shows **failed** in red with the diff. Works with `XAI_API_KEY` or the signed-in Grok CLI
+(`STRGZ_USE_GROK_CLI=1`); without either, the rows are honest red.

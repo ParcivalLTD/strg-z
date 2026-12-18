@@ -14,7 +14,9 @@ import asyncio
 import json
 import re
 import shutil
+import stat
 import sys
+import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -27,11 +29,16 @@ from openai import AsyncOpenAI
 
 from .config import ROOT, Settings
 from .config import settings as default_settings
+from .journal import Bus, Journal
 
 AGENT = "grok-loop"
 CARDS = ROOT / "docs" / "task-cards.md"
 MAX_STEPS = 12
 ZONE = ZoneInfo("Europe/Vienna")
+DEFAULT_MCP_URL = "http://127.0.0.1:8000/mcp"
+
+# Workspace outside the repo: only .grok/config.toml, no project skills (grok walks parents).
+_CLI_WORKSPACE: Path | None = None
 
 SYSTEM = """You are an assistant acting in the user's real apps through tools.
 Do the task you are given completely, calling as many tools as it takes, one after another, then reply with
@@ -100,30 +107,92 @@ def grok_cli_available() -> bool:
     return shutil.which("grok") is not None
 
 
-async def run_task_cli(text: str, *, max_steps: int = MAX_STEPS, cwd: Path = ROOT,
-                       timeout: float = 120.0) -> Run:
-    """Run a task card via the signed-in Grok Build CLI talking to Strg+Z over .grok/config.toml MCP."""
+def _cli_workspace() -> Path:
+    global _CLI_WORKSPACE
+    if _CLI_WORKSPACE is None:
+        _CLI_WORKSPACE = Path(tempfile.mkdtemp(prefix="strgz-agent-"))
+        (_CLI_WORKSPACE / ".grok").mkdir()
+    return _CLI_WORKSPACE
+
+
+def write_cli_config(mcp_url: str = DEFAULT_MCP_URL, token: str = "",
+                     workspace: Path | None = None) -> Path:
+    """Write `.grok/config.toml` (mode 600) in a temp dir outside the repo; return the config path."""
+    root = workspace or _cli_workspace()
+    path = root / ".grok" / "config.toml"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    lines = [
+        "[mcp_servers.strgz]",
+        f'url = "{mcp_url}"',
+        "enabled = true",
+        "[mcp_servers.strgz.headers]",
+    ]
+    if token:
+        lines.append(f'Authorization = "Bearer {token}"')
+    lines.append(f'X-Agent = "{AGENT}"')
+    path.write_text("\n".join(lines) + "\n")
+    path.chmod(stat.S_IRUSR | stat.S_IWUSR)  # 0o600; never log the token
+    return path
+
+
+def _steps_from_journal(journal: Journal, after_id: int) -> list[Step]:
+    """CLI path cannot see tool calls; rebuild steps from journal rows this run created."""
+    steps: list[Step] = []
+    for row in journal.all():
+        if row["id"] <= after_id or row.get("agent") != AGENT:
+            continue
+        result = row.get("result")
+        if result is not None and not isinstance(result, str):
+            result = json.dumps(result, ensure_ascii=False)
+        steps.append(Step(
+            tool=row["tool"],
+            args=row.get("args") or {},
+            ok=row.get("status") != "blocked",
+            result=result or "",
+        ))
+    return steps
+
+
+def _journal_for(cfg: Settings, journal: Journal | None) -> tuple[Journal, bool]:
+    if journal is not None:
+        return journal, False
+    return Journal(cfg.path(cfg.strgz_db), Bus()), True
+
+
+async def run_task_cli(text: str, *, max_steps: int = MAX_STEPS,
+                       settings: Settings | None = None, journal: Journal | None = None,
+                       mcp_url: str = DEFAULT_MCP_URL, timeout: float = 120.0) -> Run:
+    """Run a task via the signed-in Grok CLI with a plain MCP config (agent name grok-loop)."""
     exe = shutil.which("grok")
     if not exe:
         raise RuntimeError("grok CLI not found on PATH")
-    now = datetime.now(ZONE).strftime("%A %d %B %Y, %H:%M (Vienna)")
-    proc = await asyncio.create_subprocess_exec(
-        exe, "-p", text,
-        "--system-prompt", SYSTEM.format(now=now),
-        "--always-approve", "--no-memory", "--disable-web-search",
-        "--tools", "", "--max-turns", str(max_steps), "--output-format", "json",
-        cwd=str(cwd), stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
-    )
+    cfg = settings or default_settings
+    config_path = write_cli_config(mcp_url, cfg.strgz_connector_token)
+    cwd = config_path.parent.parent
+    log, own = _journal_for(cfg, journal)
     try:
-        stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=timeout)
-    except TimeoutError as e:
-        proc.kill()
-        raise RuntimeError(f"Grok CLI timed out after {timeout}s") from e
-    if proc.returncode != 0:
-        raise RuntimeError(f"Grok CLI exited {proc.returncode}: {stderr.decode(errors='replace')[:300]}")
-    envelope = json.loads(stdout.decode(errors="replace") or "{}")
-    reply = str(envelope.get("result") or envelope.get("text") or "").strip()
-    return Run(text=text, steps=[], reply=reply)
+        after_id = max((r["id"] for r in log.all()), default=0)
+        now = datetime.now(ZONE).strftime("%A %d %B %Y, %H:%M (Vienna)")
+        proc = await asyncio.create_subprocess_exec(
+            exe, "-p", text,
+            "--system-prompt", SYSTEM.format(now=now),
+            "--always-approve", "--no-memory", "--disable-web-search",
+            "--tools", "", "--max-turns", str(max_steps), "--output-format", "json",
+            cwd=str(cwd), stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+        )
+        try:
+            stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=timeout)
+        except TimeoutError as e:
+            proc.kill()
+            raise RuntimeError(f"Grok CLI timed out after {timeout}s") from e
+        if proc.returncode != 0:
+            raise RuntimeError(f"Grok CLI exited {proc.returncode}: {stderr.decode(errors='replace')[:300]}")
+        envelope = json.loads(stdout.decode(errors="replace") or "{}")
+        reply = str(envelope.get("result") or envelope.get("text") or "").strip()
+        return Run(text=text, steps=_steps_from_journal(log, after_id), reply=reply)
+    finally:
+        if own:
+            log.db.close()
 
 
 def _function(tool) -> dict:
@@ -218,8 +287,8 @@ async def _main(argv: list[str]) -> int:
     if use_cli:
         for label, text in jobs:
             print(f"\n▶ {label} (via grok CLI)\n  {text}")
-            run = await run_task_cli(text)
-            print(f"  ✓ Grok: {run.reply}")
+            run = await run_task_cli(text, settings=cfg, mcp_url=a.url)
+            print(f"  ✓ {len(run.steps)} tool call(s). Grok: {run.reply}")
         return 0
     async with connect(a.url, cfg.strgz_connector_token) as client:
         for label, text in jobs:

@@ -14,12 +14,24 @@ import asyncio
 import json
 import re
 import shutil
+import tempfile
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from pathlib import Path
 
 from openai import AsyncOpenAI
 
 Brain = Callable[[list[dict]], Awaitable[dict]]  # chat messages -> the model's JSON answer
+
+# Empty cwd outside the repo so Grok CLI does not load project skills / .grok/config.toml / MCP.
+_INFER_CWD: Path | None = None
+
+
+def _infer_cwd() -> Path:
+    global _INFER_CWD
+    if _INFER_CWD is None:
+        _INFER_CWD = Path(tempfile.mkdtemp(prefix="strgz-infer-"))
+    return _INFER_CWD
 
 INFERRED_NOTE = "Undo inferred by Grok, not written by hand: rewind re-reads to prove it"
 
@@ -95,6 +107,7 @@ def grok_cli_brain(binary: str | None = None, timeout: float = 30.0) -> Brain:
             exe, "-p", user, "--system-prompt", system,
             "--tools", "", "--no-memory", "--disable-web-search", "--max-turns", "1",
             "--output-format", "json",
+            cwd=str(_infer_cwd()),
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
         )
         try:
