@@ -12,7 +12,7 @@ One row in the append-only journal. The UI upserts by `id`.
   "id": 12,                         // increasing integer, timeline order
   "ts": "2026-12-18T12:31:04.123Z", // when the agent acted (UTC ISO)
   "agent": "grok-loop",             // grok-bot | grok-loop | mazed | manual | demo
-  "service": "calendar",            // calendar | gmail | slack | github | stripe | demo | unknown
+  "service": "calendar",            // calendar | gmail | slack | github | stripe | demo | unknown (no hand-written undo: Grok infers one, or red)
   "tool": "calendar_create_event",
   "title": "Coffee with Anna, tomorrow 09:00",   // one-line human summary
   "args": { },
@@ -49,8 +49,10 @@ One row in the append-only journal. The UI upserts by `id`.
 | POST | `/api/rewind` | `{ "to_id": 7 }` | rewinds every row with `id > to_id` whose status is `done` or `held`, newest first. `to_id: 0` = everything. Returns `{ "results": Action[] }` |
 | POST | `/api/conflict/{id}` | `{ "choice": "overwrite" \| "keep" }` | resolves a conflict row, returns Action |
 | POST | `/api/confirm/{id}` | `{ "approve": true }` | answers a `pending` red action, returns Action |
-| POST | `/api/demo/act` | `{ "kind": "event" \| "post" \| "payment" \| "email" }` | creates an action on the in-memory demo service (works with no credentials) |
-| POST | `/api/reset` | | clears the journal and demo service; broadcasts `reset` |
+| POST | `/api/demo/act` | `{ "kind": "event" \| "post" \| "payment" \| "email" \| "card" }` | creates an action on the in-memory demo service (works with no credentials); `card` adds a card on the project board, a tool with no hand-written undo |
+| POST | `/api/reset` | | clears the journal, demo service and board; broadcasts `reset` |
+| GET  | `/api/agent/cards` | | `{ "cards": [{ "n", "title", "prompt" }], "ready": bool }` from `docs/task-cards.md`; `ready` is false without `XAI_API_KEY` |
+| POST | `/api/agent/run` | `{ "card": 4 }` or `{ "text": "..." }`, optional `"wait": true` | Grok runs the card (or text) through the proxy as agent `grok-loop`. Returns `{ "run", "card", "state": "started", "text" }` at once, or with `wait` the finished run `{ ..., "state": "finished", "steps": [{ "tool", "args", "ok", "result" }], "reply" }`. 503 without `XAI_API_KEY` |
 
 ## Server-Sent Events: `GET /api/events`
 
@@ -59,6 +61,7 @@ One row in the append-only journal. The UI upserts by `id`.
 | `action` | Action (insert or update; upsert by `id`) |
 | `reset` | `{}` — clear the timeline |
 | `rewind` | `{ "state": "started" \| "finished", "to_id": 7 }` |
+| `agent` | `{ "run", "state": "started" \| "step" \| "finished" \| "failed", "card" }` plus `text` (started), `tool`, `ok` (step), `reply` (finished), `error` (failed) |
 | `hello` | `{ "now": iso }` sent on connect |
 
 ## Slider semantics

@@ -19,6 +19,12 @@ scripts/dev.sh              # API :8000, UI :5173, MCP :8000/mcp
 Without any credentials the in-memory demo service works: open `http://localhost:5173/?dev=1` and use the
 demo buttons, or point any MCP client at `http://localhost:8000/mcp`.
 
+With `XAI_API_KEY` set, Grok runs the six [task cards](docs/task-cards.md) through the proxy:
+
+```bash
+cd backend && uv run python -m strgz.agent --all     # or --card 4, or "any task in words"
+```
+
 ## Layout
 
 ```
@@ -27,7 +33,11 @@ backend/strgz/
   effects.py       the contract a service wrapper implements (EffectSpec, UndoPlan, Call)
   journal.py       SQLite action log + event bus
   server.py        FastAPI: /api/* for the UI, /mcp for agents
+  agent.py         Grok agent loop: an MCP client that runs the task cards (CLI + /api/agent/run)
+  infer.py         undo for unknown tools: Grok picks a read + reverse call, the re-read proves it
   services/demo.py in-memory world; template for the real wrappers
+  thirdparty/      in-memory project board with no hand-written undo (exercises infer.py)
+docs/task-cards.md the six cards the judge picks from
 web/               Vue 3 + Vite timeline and slider
 scripts/           dev, tunnel, reset, google_auth
 ```
@@ -59,3 +69,6 @@ hand, and a screenshot of the agents window._
 ```bash
 cd backend && uv run pytest -q && uv run ruff check strgz tests
 ```
+
+The model is scripted in the default tests. `tests/test_live_grok.py` runs all six cards against real Grok
+and rewinds everything; it is skipped without `XAI_API_KEY`.
