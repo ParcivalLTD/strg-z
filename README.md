@@ -37,10 +37,15 @@ backend/strgz/
   infer.py         undo for unknown tools: Grok picks a read + reverse call, the re-read proves it
   services/demo.py in-memory world; template for the real wrappers
   thirdparty/      in-memory project board with no hand-written undo (exercises infer.py)
+backend/voice/     Mazed Percept-1 LiveKit worker (`python -m voice.agent dev`)
 docs/task-cards.md the six cards the judge picks from
-web/               Vue 3 + Vite timeline and slider
-scripts/           dev, tunnel, reset, google_auth
+web/               Vue 3 + Vite timeline, slider, and Mazed call panel
+scripts/           dev, tunnel, reset, google_auth, install_mazed
 ```
+
+Voice (Mazed challenge): `scripts/install_mazed.sh`, fill `MAZED_API_KEY` + `LIVEKIT_*`, run the FastAPI
+server, then `cd backend && uv run python -m voice.agent dev`. The UI button **Talk to Strg+Z (Mazed)**
+joins LiveKit room `strgz-demo` via `POST /api/voice/token`.
 
 ## Adding a service
 
