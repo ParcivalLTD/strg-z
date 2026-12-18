@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
-import { flags, type ConflictChoice, type DemoKind } from './api'
+import { flags, params, type ConflictChoice, type DemoKind } from './api'
 import {
   actions,
   confirm,
@@ -19,8 +19,12 @@ import ActionRow from './components/ActionRow.vue'
 import Scrubber from './components/Scrubber.vue'
 import ConflictDialog from './components/ConflictDialog.vue'
 import ConnectionBanner from './components/ConnectionBanner.vue'
+import WorldGrid from './components/WorldGrid.vue'
 
-if (flags.stage) document.documentElement.classList.add('stage')
+/** Second-screen demo world (`?world=1`) — full-viewport grid, no timeline chrome. */
+const worldMode = params.get('world') === '1'
+
+if (flags.stage && !worldMode) document.documentElement.classList.add('stage')
 
 /** Stop being previewed on the scrubber while dragging. */
 const preview = ref<number | null>(null)
@@ -80,6 +84,7 @@ const DEMO_KINDS: DemoKind[] = ['event', 'post', 'payment', 'email', 'card']
 
 let unsubscribe: (() => void) | undefined
 onMounted(() => {
+  if (worldMode) return
   unsubscribe = connect()
   window.addEventListener('keydown', onKey)
 })
@@ -90,7 +95,8 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="app">
+  <WorldGrid v-if="worldMode" />
+  <div v-else class="app">
     <ConnectionBanner />
     <AppHeader />
     <TaskCards />
