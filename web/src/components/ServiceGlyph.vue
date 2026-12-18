@@ -27,6 +27,10 @@ defineProps<{ service: string }>()
       <rect x="1.8" y="3.5" width="12.4" height="9" rx="1.5" />
       <path d="M1.8 6.5h12.4M4.5 10h2.5" />
     </template>
+    <template v-else-if="service === 'board'">
+      <rect x="2" y="2.5" width="12" height="11" rx="1.5" />
+      <path d="M6 2.5v11M10 2.5v11M3.6 5h1M7.6 5h1M7.6 7.4h1M11.6 5h1" />
+    </template>
     <template v-else-if="service === 'demo'">
       <path d="M8 2.5 13.5 8 8 13.5 2.5 8Z" />
     </template>

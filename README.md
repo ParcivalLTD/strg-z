@@ -14,8 +14,8 @@ re-read that proves the undo.
 
 ## What it does
 
-- **Slider rewind, newest first** — drag the timeline back; each row undoes in reverse order
-  ([`web/src/components/Scrubber.vue`](web/src/components/Scrubber.vue)).
+- **Slider rewind, newest first** — drag the playhead back along the tape; each clip undoes in reverse order
+  and drops to the lower lane ([`web/src/components/Tape.vue`](web/src/components/Tape.vue)).
 - **Verified undo** — after every undo the engine re-reads the object; unverified never becomes `undone`
   ([`backend/strgz/engine.py`](backend/strgz/engine.py)).
 - **Conflict check** — if a person changed the object after the agent, rewind stops and asks keep vs
