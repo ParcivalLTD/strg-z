@@ -1,5 +1,24 @@
-# Vue 3 + TypeScript + Vite
+# Strg+Z für die Welt: web UI
 
-This template should help get you started developing with Vue 3 and TypeScript in Vite. The template uses Vue 3 `<script setup>` SFCs, check out the [script setup docs](https://v3.vuejs.org/api/sfc-script-setup.html#sfc-script-setup) to learn more.
+Vue 3 + TypeScript + Vite. Live timeline of the agent's actions and the rewind slider.
+Contract with the backend: `../docs/api.md`.
 
-Learn more about the recommended Project Setup and IDE Support in the [Vue Docs TypeScript Guide](https://vuejs.org/guide/typescript/overview.html#project-setup).
+```sh
+pnpm install
+pnpm dev        # http://localhost:5173, proxies /api to http://localhost:8000
+pnpm build
+```
+
+URL flags (combine freely):
+
+| flag | effect |
+|---|---|
+| `?mock=1` | in-browser fake backend, seeded with 5 actions; no server needed |
+| `?dev=1` | dev toolbar: create demo actions, reset |
+| `?stage=1` | projector mode: 1.35x scale, fewer details per row |
+
+Keys: `Ctrl+Z` / `Cmd+Z` undoes the newest action in effect. On the slider handle, arrows move,
+Enter (or a short pause) rewinds, Esc cancels.
+
+In mock mode the first calendar event after load or reset is "edited by a person", so rewinding it
+raises the conflict dialog.
