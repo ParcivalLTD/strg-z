@@ -11,6 +11,7 @@
   "dependencies": {
     "@fontsource/geist-mono": "^5.3.1",
     "@fontsource/geist-sans": "^5.3.1",
+    "livekit-client": "^2.26.3",
     "vue": "^3.5.47"
   },
   "devDependencies": {
