@@ -35,6 +35,35 @@ submissions go wrong.
    README.
 6. **Submit**, then reload the page to confirm it was received.
 
+## README for judges
+
+A judge gives the README about 30 seconds, so put the outcome first and the proof one click away. Order:
+
+1. Title and the one-line pitch: "Undo for AI agents acting in real apps."
+2. Links: **2-min video** · **hosted demo** (labelled as simulated) · Architecture.
+3. A preview GIF of the slider rewinding (`scripts/video.sh gif <final.mp4> 00:00:48 8`, saved in `docs/`).
+4. The problem in two or three sentences.
+5. What it does: the rewind, verified undo, the conflict check, holds, undo for unknown tools, Mazed voice.
+6. Architecture as a Mermaid diagram (GitHub renders it). Start from this one, and keep it true to the code:
+
+   ````markdown
+   ```mermaid
+   flowchart LR
+       A[Agents: Grok loop · Grok Bot · Mazed voice] -->|MCP| P[Strg+Z proxy /mcp]
+       P --> E[Undo engine: plan · hold · ask first]
+       E --> J[(Journal SQLite)]
+       E --> S[Wrappers: Calendar · Gmail · Slack · GitHub · Stripe]
+       E -. unknown tool .-> I[Grok infers read + reverse, re-read proves it]
+       J -->|SSE| U[Timeline + slider UI]
+       U -->|rewind| E
+   ```
+   ````
+
+7. Scoring mapping: one row per criterion (capability, usefulness, Grok Build, creativity, demo) with
+   concrete proof, the same as in SKILL.md.
+8. Quickstart and the test command.
+9. How it was built (below), then what's next: two concrete items, one technical and one about users.
+
 ## README: "How it was built" (15% of the score)
 
 Write it from the git history, not from memory:

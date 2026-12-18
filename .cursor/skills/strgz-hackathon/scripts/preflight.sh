@@ -52,6 +52,8 @@ else line WARN stack "backend not running (scripts/dev.sh)"; fi
 # README and video
 todo=$(grep -c '_fill in' README.md 2>/dev/null || echo 0)
 [ "$todo" -eq 0 ] && line ok readme "no placeholders left" || line WARN readme "$todo '_fill in_' placeholder line(s) in README"
+grep -q '```mermaid' README.md 2>/dev/null && line ok readme "architecture diagram present" || line WARN readme "no Mermaid architecture diagram (see references/delivery.md)"
+grep -qiE 'youtu|drive\.google|\.mp4' README.md 2>/dev/null && line ok readme "video link present" || line WARN readme "no video link in README yet"
 vid=$(ls -t ~/Videos/strgz-demo-*-final.mp4 2>/dev/null | head -1)
 if [ -n "$vid" ]; then
   d=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$vid" 2>/dev/null | cut -d. -f1)

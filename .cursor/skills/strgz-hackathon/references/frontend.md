@@ -61,6 +61,18 @@ Rules, with the reason for each:
 - **Struck-through rows stay visible** (`undone`, `compensated`, `blocked`), because judges need to see
   what was undone.
 
+## Audit before calling the UI ready
+
+A short pass, because a judge notices these within seconds:
+
+- Colours and spacing come from the tokens, with no stray hex values in components.
+- Contrast is at least 4.5:1 for text and 3:1 for large text and controls. `--text-3` on `--bg` is only for
+  minor labels.
+- Focus rings are visible. Everything clickable is a real `<button>` or `<a>`, and the slider works with
+  the keyboard.
+- The empty, loading, error and "backend unreachable" states all look intentional, never a blank screen.
+- Nothing scrolls sideways at 1280×720, 1440×900 or 1920×1080.
+
 ## Projector and second screen
 
 - Test `?stage=1` at 1920×1080 on the real projector at 19:30. Check that nothing scrolls horizontally
