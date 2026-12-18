@@ -61,7 +61,7 @@ Use this single natural-language instruction via **Mazed Voice** or **Task Card 
 ### 1:37 – 1:52 | The Architectural Primitive & Close (~42 words)
 - **Visual:** Clean hero view back at **`00`** (or 1-second flash of the clean MCP proxy architecture diagram).
 - **Say:**
-  > "Built today in Vienna with parallel **Grok Build** agents and **Mazed Percept-1** voice.
+  > "Built today in Vienna with parallel **Grok Build / Cursor** agents and **Mazed Percept-1** voice.
   > It's a single MCP proxy—drop it in front of *any* agent, and every tool it touches gets undo.
   > **Agents aren't scary when mistakes are free. Strg+Z für die Welt.**"
 
@@ -99,5 +99,5 @@ When presenting specifically to the **Mazed** judges, start hands-off from secon
   > "Two deterministic rules baked into the proxy—never left to an LLM: **hold, don't send** (emails sit in Drafts with a live countdown), and **authorize, don't charge** (Stripe `capture_method=manual`). Past the hold, it asks a human first or marks honest red."
 - **"How much of this is real vs. mocked?"**
   > "The proxy, Google Calendar, Slack, GitHub, Stripe test mode, Gmail/Mailpit hold, and Mazed LiveKit voice are all real live integrations right now. The third-party project board is intentionally an in-memory app with zero hand-written undo so we can prove live unknown-tool inference cleanly."
-- **"How did you use Grok Build?"**
-  > "Every wrapper, the Grok agent loop, unknown-tool inference, Mazed voice, World Grid, demo hardening, and the frontend restyle were built by parallel Grok Build Cloud Agents on isolated PRs (#1 through #8+), orchestrated from written contract briefs."
+- **"How did you use Grok Build / Cursor?"**
+  > "Every wrapper, the Grok agent loop, unknown-tool inference, Mazed voice, World Grid, demo hardening, and the UI iterations were built by parallel Grok Build / Cursor Cloud Agents on isolated PRs (#1 through #14), orchestrated from written contract briefs and a shared `.cursor/skills/strgz-hackathon` playbook."
