@@ -18,6 +18,7 @@ from .config import Settings
 from .config import settings as default_settings
 from .effects import Registry
 from .engine import Engine, UndoMiddleware, current_agent
+from .infer import Inferrer, grok_brain
 from .journal import Bus, Journal, now_iso, public
 
 # Real wrappers are added here as they land; each is skipped until its credentials are in .env.
@@ -46,6 +47,8 @@ def build_world(cfg: Settings) -> World:
     engine = Engine(journal, registry, cfg.strgz_hold_seconds, cfg.strgz_confirm_timeout)
     root = FastMCP("strgz", instructions=INSTRUCTIONS, middleware=[UndoMiddleware(engine)])
     engine.mcp = root
+    if cfg.xai_api_key:
+        engine.inferrer = Inferrer(grok_brain(cfg.xai_api_key, cfg.xai_base_url, cfg.xai_model), engine.call)
     mounted = []
     names = (["demo"] if cfg.strgz_demo else []) + SERVICES
     for name in names:
@@ -61,6 +64,11 @@ def build_world(cfg: Settings) -> World:
         root.mount(mod.mcp, namespace=ns)
         registry.add(ns, mod.EFFECTS, mod.READS)
         mounted.append(ns)
+    if cfg.strgz_board:  # third-party: mounted, but nothing registered, so its undo has to be inferred
+        from .thirdparty import board
+
+        root.mount(board.mcp, namespace="board")
+        mounted.append("board")
     return World(root, engine, journal, bus, mounted)
 
 
@@ -102,6 +110,7 @@ DEMO_CALLS = {
     "post": ("demo_post_message", {"channel": "#team", "text": "Stand-up: shipped the undo proxy"}),
     "payment": ("demo_charge", {"amount_eur": 20.0, "customer": "Muster GmbH"}),
     "email": ("demo_send_email", {"to": "landlord@example.com", "subject": "Heating is broken", "body": "Hi, ..."}),
+    "card": ("board_create_card", {"title": "Ship Strg+Z", "column": "To do"}),
 }
 
 
@@ -147,7 +156,10 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
 
     @app.post("/api/demo/act")
     async def demo_act(body: DemoBody):
-        if "demo" not in w.mounted:
+        if body.kind == "card":
+            if "board" not in w.mounted:
+                raise HTTPException(404, "board is off (STRGZ_BOARD=0)")
+        elif "demo" not in w.mounted:
             raise HTTPException(404, "demo service is off (STRGZ_DEMO=0)")
         from .services import demo
 
@@ -177,6 +189,10 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
             from .services import demo
 
             demo.reset()
+        if "board" in w.mounted:
+            from .thirdparty import board
+
+            board.reset()
         return {"ok": True}
 
     @app.get("/api/events")
