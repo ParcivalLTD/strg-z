@@ -101,8 +101,11 @@ check result. Raw IDs and tool names appear only there.
 Hovering or focusing a row shows its undo button: the undo glyph, plus the count when it is more than one
 (accessible name "Undo back to here: 3 changes"). Pointing at that button turns the spine black from the
 top down to that row and strikes through every change it would undo, so the result shows before the click. This replaces the slider as the main way to rewind: it
-names the result before the click. A drag handle is optional extra; the row action must work on its own,
-with the keyboard.
+names the result before the click. For showing it off there is also a drag handle: a black knob at
+the top of the spine ("Now"). Pull it down the spine and the line fills black behind it, the rows it passes
+strike through, and a black pill at the right edge says "Undo 3 changes"; release to undo, or drag back up
+to cancel. It is a `role="slider"`: arrow keys move it row by row, Enter undoes, Escape cancels. The row
+action still works on its own, with the keyboard.
 
 ### Hold countdown
 "Sends in 1:58" counts down in the chip; a thin bar under the row drains. At zero the chip becomes

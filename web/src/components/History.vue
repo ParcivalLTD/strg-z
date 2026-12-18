@@ -56,6 +56,91 @@ function check(a: Action) {
   if (!a.verify) return null
   return a.verify.ok ? 'Re-read the app: it matches' : a.verify.diff ?? 'Re-read the app: it doesn’t match'
 }
+// The drag handle: pull it down the spine to pick how far back to undo, release to undo.
+const listEl = ref<HTMLElement | null>(null)
+const dragY = ref<number | null>(null) // handle centre in px from the list top, while dragging or keyed
+const REST = 18 // handle centre at rest, above the newest row
+const canDrag = computed(() => !rewinding.value && actions.value.some(rewindable))
+
+function centres(): number[] {
+  const list = listEl.value
+  if (!list) return []
+  const top = list.getBoundingClientRect().top
+  return [...list.querySelectorAll<HTMLElement>('.row .node')].map((n) => {
+    const r = n.getBoundingClientRect()
+    return r.top + r.height / 2 - top
+  })
+}
+/** How many rows (from the top) the handle has passed. */
+const passed = computed(() => {
+  if (dragY.value === null) return 0
+  return centres().filter((c) => c <= dragY.value! + 6).length
+})
+const pickedIndex = computed(() => (passed.value ? rows.value[passed.value - 1].i : null))
+const pickedCount = computed(() => (pickedIndex.value === null ? 0 : undoCount(pickedIndex.value)))
+const dragLabel = computed(() =>
+  pickedCount.value ? `Undo ${pickedCount.value} ${pickedCount.value === 1 ? 'change' : 'changes'}` : 'Drag down to undo',
+)
+
+function setY(clientY: number) {
+  const list = listEl.value
+  if (!list) return
+  const c = centres()
+  const max = c.length ? c[c.length - 1] : REST
+  dragY.value = Math.max(REST, Math.min(max, clientY - list.getBoundingClientRect().top))
+  hover.value = pickedIndex.value !== null && pickedCount.value ? pickedIndex.value : null
+}
+function release() {
+  const i = pickedIndex.value
+  const n = pickedCount.value
+  dragY.value = null
+  hover.value = null
+  if (i !== null && n) undoFrom(i)
+}
+let dragging = false
+function onDown(e: PointerEvent) {
+  if (!canDrag.value) return
+  dragging = true
+  try {
+    ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+  } catch {
+    // no active pointer with that id (synthetic events); dragging still works while over the handle
+  }
+  setY(e.clientY)
+}
+function onMove(e: PointerEvent) {
+  if (dragging) setY(e.clientY)
+}
+function onUp() {
+  if (!dragging) return
+  dragging = false
+  release()
+}
+function onCancel() {
+  dragging = false
+  dragY.value = null
+  hover.value = null
+}
+function step(k: number) {
+  const c = centres()
+  const list = listEl.value
+  if (!list) return
+  const next = Math.max(0, Math.min(c.length, passed.value + k))
+  setY((next ? c[next - 1] : REST) + list.getBoundingClientRect().top)
+}
+function onKeydown(e: KeyboardEvent) {
+  if (!canDrag.value) return
+  if (e.key === 'ArrowDown' || e.key === 'ArrowRight') step(1)
+  else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') step(-1)
+  else if (e.key === 'End') step(rows.value.length)
+  else if (e.key === 'Home') step(-rows.value.length)
+  else if (e.key === 'Enter' || e.key === ' ') release()
+  else if (e.key === 'Escape') onCancel()
+  else return
+  e.preventDefault()
+  e.stopPropagation()
+}
+
 function leave(e: FocusEvent) {
   const to = e.relatedTarget as Node | null
   if (!to || !(e.currentTarget as HTMLElement).contains(to)) hover.value = null
@@ -64,7 +149,35 @@ function leave(e: FocusEvent) {
 
 <template>
   <section class="history" aria-label="What Grok changed">
-    <ol v-if="rows.length" class="list">
+    <div v-if="rows.length" ref="listEl" class="track" :class="{ dragging: dragY !== null }">
+      <div v-if="dragY !== null" class="fill" :style="{ height: `${dragY - REST}px` }" aria-hidden="true" />
+      <div
+        v-if="canDrag"
+        class="handle"
+        :style="{ top: `${dragY ?? REST}px` }"
+        role="slider"
+        tabindex="0"
+        aria-label="Drag back to undo"
+        aria-orientation="vertical"
+        :aria-valuemin="0"
+        :aria-valuemax="rows.length"
+        :aria-valuenow="passed"
+        :aria-valuetext="pickedCount ? dragLabel : 'Nothing selected'"
+        aria-keyshortcuts="ArrowDown ArrowUp Enter Escape"
+        @pointerdown="onDown"
+        @pointermove="onMove"
+        @pointerup="onUp"
+        @pointercancel="onCancel"
+        @keydown="onKeydown"
+        @blur="dragging || onCancel()"
+      >
+        <span class="knob" aria-hidden="true"><span /><span /></span>
+        <span v-if="dragY === null" class="tip" aria-hidden="true">Now</span>
+      </div>
+      <span v-if="dragY !== null" class="drag-tip" :style="{ top: `${dragY}px` }" aria-hidden="true">
+        <ServiceGlyph service="undo" />{{ dragLabel }}
+      </span>
+    <ol class="list">
       <li
         v-for="{ a, i } in rows"
         :key="a.id"
@@ -135,6 +248,7 @@ function leave(e: FocusEvent) {
         </Transition>
       </li>
     </ol>
+    </div>
     <div v-else class="empty">
       <span class="empty-mark" aria-hidden="true"><ServiceGlyph service="undo" /></span>
       <p class="empty-title">Nothing to undo yet</p>
@@ -144,21 +258,106 @@ function leave(e: FocusEvent) {
 </template>
 
 <style scoped>
-.list {
+.track {
   position: relative;
+  padding-top: 2.25rem;
+}
+.list {
   list-style: none;
   margin: 0;
   padding: 0;
 }
-/* the spine: one line through every change, oldest at the bottom */
-.list::before {
+/* the spine: one line from "now" through every change, oldest at the bottom */
+.track::before {
   content: '';
   position: absolute;
   left: calc(var(--node) / 2);
-  top: 2rem;
+  top: 18px;
   bottom: 2rem;
   width: 1px;
   background: var(--line-strong);
+}
+
+/* the drag handle: pull it down the spine, release to undo */
+.fill {
+  position: absolute;
+  z-index: 0;
+  left: calc(var(--node) / 2 - 1px);
+  top: 18px;
+  width: 3px;
+  border-radius: 3px;
+  background: var(--text);
+}
+.handle {
+  position: absolute;
+  z-index: 3;
+  left: calc(var(--node) / 2);
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  transition: top 260ms var(--ease);
+}
+.dragging .handle {
+  cursor: grabbing;
+  transition: none;
+}
+.knob {
+  display: grid;
+  place-content: center;
+  gap: 3px;
+  width: 100%;
+  height: 100%;
+  background: var(--primary);
+  border: 3px solid var(--surface);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--primary);
+  transition: transform var(--dur) var(--ease);
+}
+.knob span {
+  width: 0.6rem;
+  height: 1.5px;
+  border-radius: 1px;
+  background: var(--on-primary);
+}
+.handle:hover .knob,
+.dragging .knob {
+  transform: scale(1.12);
+}
+.tip {
+  position: absolute;
+  left: calc(100% + 0.6rem);
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--text-2);
+  pointer-events: none;
+}
+.drag-tip {
+  --glyph: 0.875rem;
+  position: absolute;
+  z-index: 4;
+  right: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  height: 2rem;
+  padding: 0 0.9rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--on-primary);
+  background: var(--primary);
+  border-radius: var(--radius-pill);
+  box-shadow: var(--shadow);
+  transform: translateY(-50%);
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
 }
 .row {
   position: relative;
