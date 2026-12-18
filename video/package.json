@@ -1,0 +1,26 @@
+{
+  "name": "strgz-launch-video",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "studio": "remotion studio src/index.ts",
+    "capture:live": "node scripts/auto_capture.mjs --live",
+    "capture:mock": "node scripts/auto_capture.mjs --mock",
+    "render": "remotion render src/index.ts StrgzLaunchFilm out/strgz-launch-1080p.mp4 --codec=h264 --pixel-format=yuv420p --crf=20",
+    "render:fast": "remotion render src/index.ts StrgzLaunchFilm out/strgz-preview.mp4 --codec=h264 --pixel-format=yuv420p --crf=26 --scale=0.6667",
+    "polish": "bash ../.cursor/skills/strgz-hackathon/scripts/video.sh out/strgz-launch-1080p.mp4",
+    "film": "pnpm capture:live && pnpm render && pnpm polish",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@remotion/cli": "^4.0.290",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "remotion": "^4.0.290"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "playwright-core": "^1.66.0",
+    "typescript": "^5.8.0"
+  }
+}
