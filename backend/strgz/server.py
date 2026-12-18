@@ -5,15 +5,18 @@ Run:  uv run uvicorn --factory strgz.server:create_app --port 8000 --reload
 
 import asyncio
 import importlib
+import itertools
 import json
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
+from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request
-from fastmcp import FastMCP
+from fastmcp import Client, FastMCP
 from pydantic import BaseModel
 from sse_starlette.sse import EventSourceResponse
 
+from . import agent
 from .config import Settings
 from .config import settings as default_settings
 from .effects import Registry
@@ -38,6 +41,8 @@ class World:
     journal: Journal
     bus: Bus
     mounted: list[str]
+    llm: Any = None  # OpenAI-compatible client for the agent loop; None without XAI_API_KEY
+    model: str = ""
 
 
 def build_world(cfg: Settings) -> World:
@@ -69,7 +74,7 @@ def build_world(cfg: Settings) -> World:
 
         root.mount(board.mcp, namespace="board")
         mounted.append("board")
-    return World(root, engine, journal, bus, mounted)
+    return World(root, engine, journal, bus, mounted, agent.grok(cfg), cfg.xai_model)
 
 
 class BearerGuard:
@@ -103,6 +108,12 @@ class ConfirmBody(BaseModel):
 
 class DemoBody(BaseModel):
     kind: str
+
+
+class AgentBody(BaseModel):
+    card: int | None = None
+    text: str | None = None
+    wait: bool = False  # true: answer once Grok has finished, with every step
 
 
 DEMO_CALLS = {
@@ -153,6 +164,51 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
     async def release(id: int):
         """End a hold now (stage: show a red email on purpose)."""
         return await w.engine.release(id)
+
+    runs = itertools.count(1)
+    running: set[asyncio.Task] = set()
+
+    async def run_agent(run_id: int, n: int | None, text: str) -> dict:
+        def on_step(step: agent.Step) -> None:
+            w.bus.publish("agent", {"run": run_id, "state": "step", "card": n, "tool": step.tool, "ok": step.ok})
+
+        w.bus.publish("agent", {"run": run_id, "state": "started", "card": n, "text": text})
+        token = current_agent.set(agent.AGENT)
+        try:
+            async with Client(w.mcp) as client:
+                run = await agent.run_task(text, client, w.llm, w.model, on_step=on_step)
+        except Exception as e:
+            w.bus.publish("agent", {"run": run_id, "state": "failed", "card": n, "error": str(e)})
+            raise
+        finally:
+            current_agent.reset(token)
+        w.bus.publish("agent", {"run": run_id, "state": "finished", "card": n, "reply": run.reply})
+        return {"run": run_id, "card": n, "state": "finished", **asdict(run)}
+
+    @app.get("/api/agent/cards")
+    def agent_cards():
+        return {"cards": [asdict(c) for c in agent.load_cards()], "ready": w.llm is not None}
+
+    @app.post("/api/agent/run")
+    async def agent_run(body: AgentBody):
+        if w.llm is None:
+            raise HTTPException(503, "XAI_API_KEY is not set")
+        if body.card is not None:
+            try:
+                text = agent.card(body.card).prompt
+            except KeyError as e:
+                raise HTTPException(404, str(e)) from e
+        elif body.text:
+            text = body.text
+        else:
+            raise HTTPException(400, "give a card number or a text")
+        run_id = next(runs)
+        task = asyncio.create_task(run_agent(run_id, body.card, text))
+        running.add(task)
+        task.add_done_callback(running.discard)
+        if body.wait:
+            return await task
+        return {"run": run_id, "card": body.card, "state": "started", "text": text}
 
     @app.post("/api/demo/act")
     async def demo_act(body: DemoBody):
