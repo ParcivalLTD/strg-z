@@ -5,19 +5,23 @@ Run:  uv run uvicorn --factory strgz.server:create_app --port 8000 --reload
 
 import asyncio
 import importlib
+import itertools
 import json
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
+from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request
-from fastmcp import FastMCP
+from fastmcp import Client, FastMCP
 from pydantic import BaseModel
 from sse_starlette.sse import EventSourceResponse
 
+from . import agent
 from .config import Settings
 from .config import settings as default_settings
 from .effects import Registry
 from .engine import Engine, UndoMiddleware, current_agent
+from .infer import Inferrer, grok_brain
 from .journal import Bus, Journal, now_iso, public
 
 # Real wrappers are added here as they land; each is skipped until its credentials are in .env.
@@ -37,6 +41,8 @@ class World:
     journal: Journal
     bus: Bus
     mounted: list[str]
+    llm: Any = None  # OpenAI-compatible client for the agent loop; None without XAI_API_KEY
+    model: str = ""
 
 
 def build_world(cfg: Settings) -> World:
@@ -46,6 +52,8 @@ def build_world(cfg: Settings) -> World:
     engine = Engine(journal, registry, cfg.strgz_hold_seconds, cfg.strgz_confirm_timeout)
     root = FastMCP("strgz", instructions=INSTRUCTIONS, middleware=[UndoMiddleware(engine)])
     engine.mcp = root
+    if cfg.xai_api_key:
+        engine.inferrer = Inferrer(grok_brain(cfg.xai_api_key, cfg.xai_base_url, cfg.xai_model), engine.call)
     mounted = []
     names = (["demo"] if cfg.strgz_demo else []) + SERVICES
     for name in names:
@@ -61,7 +69,12 @@ def build_world(cfg: Settings) -> World:
         root.mount(mod.mcp, namespace=ns)
         registry.add(ns, mod.EFFECTS, mod.READS)
         mounted.append(ns)
-    return World(root, engine, journal, bus, mounted)
+    if cfg.strgz_board:  # third-party: mounted, but nothing registered, so its undo has to be inferred
+        from .thirdparty import board
+
+        root.mount(board.mcp, namespace="board")
+        mounted.append("board")
+    return World(root, engine, journal, bus, mounted, agent.grok(cfg), cfg.xai_model)
 
 
 class BearerGuard:
@@ -97,11 +110,18 @@ class DemoBody(BaseModel):
     kind: str
 
 
+class AgentBody(BaseModel):
+    card: int | None = None
+    text: str | None = None
+    wait: bool = False  # true: answer once Grok has finished, with every step
+
+
 DEMO_CALLS = {
     "event": ("demo_create_event", {"title": "Coffee with Anna", "when": "tomorrow 09:00", "guests": ["anna@example.com"]}),
     "post": ("demo_post_message", {"channel": "#team", "text": "Stand-up: shipped the undo proxy"}),
     "payment": ("demo_charge", {"amount_eur": 20.0, "customer": "Muster GmbH"}),
     "email": ("demo_send_email", {"to": "landlord@example.com", "subject": "Heating is broken", "body": "Hi, ..."}),
+    "card": ("board_create_card", {"title": "Ship Strg+Z", "column": "To do"}),
 }
 
 
@@ -145,9 +165,57 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
         """End a hold now (stage: show a red email on purpose)."""
         return await w.engine.release(id)
 
+    runs = itertools.count(1)
+    running: set[asyncio.Task] = set()
+
+    async def run_agent(run_id: int, n: int | None, text: str) -> dict:
+        def on_step(step: agent.Step) -> None:
+            w.bus.publish("agent", {"run": run_id, "state": "step", "card": n, "tool": step.tool, "ok": step.ok})
+
+        w.bus.publish("agent", {"run": run_id, "state": "started", "card": n, "text": text})
+        token = current_agent.set(agent.AGENT)
+        try:
+            async with Client(w.mcp) as client:
+                run = await agent.run_task(text, client, w.llm, w.model, on_step=on_step)
+        except Exception as e:
+            w.bus.publish("agent", {"run": run_id, "state": "failed", "card": n, "error": str(e)})
+            raise
+        finally:
+            current_agent.reset(token)
+        w.bus.publish("agent", {"run": run_id, "state": "finished", "card": n, "reply": run.reply})
+        return {"run": run_id, "card": n, "state": "finished", **asdict(run)}
+
+    @app.get("/api/agent/cards")
+    def agent_cards():
+        return {"cards": [asdict(c) for c in agent.load_cards()], "ready": w.llm is not None}
+
+    @app.post("/api/agent/run")
+    async def agent_run(body: AgentBody):
+        if w.llm is None:
+            raise HTTPException(503, "XAI_API_KEY is not set")
+        if body.card is not None:
+            try:
+                text = agent.card(body.card).prompt
+            except KeyError as e:
+                raise HTTPException(404, str(e)) from e
+        elif body.text:
+            text = body.text
+        else:
+            raise HTTPException(400, "give a card number or a text")
+        run_id = next(runs)
+        task = asyncio.create_task(run_agent(run_id, body.card, text))
+        running.add(task)
+        task.add_done_callback(running.discard)
+        if body.wait:
+            return await task
+        return {"run": run_id, "card": body.card, "state": "started", "text": text}
+
     @app.post("/api/demo/act")
     async def demo_act(body: DemoBody):
-        if "demo" not in w.mounted:
+        if body.kind == "card":
+            if "board" not in w.mounted:
+                raise HTTPException(404, "board is off (STRGZ_BOARD=0)")
+        elif "demo" not in w.mounted:
             raise HTTPException(404, "demo service is off (STRGZ_DEMO=0)")
         from .services import demo
 
@@ -177,6 +245,10 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
             from .services import demo
 
             demo.reset()
+        if "board" in w.mounted:
+            from .thirdparty import board
+
+            board.reset()
         return {"ok": True}
 
     @app.get("/api/events")
