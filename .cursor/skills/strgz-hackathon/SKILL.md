@@ -108,5 +108,5 @@ Challenge on top: **Mazed** (see and talk). Only one challenge per team, as the 
 
 The tool you run in decides which ones you have; use them when they fit:
 
-- **Grok Build:** `review` or `code-review` before merging an agent's branch, `design` for UI polish (within `references/design.md`),
+- **Grok Build & Cursor:** `review` or `code-review` before merging an agent's branch, `design` for UI polish (within `references/design.md`),
   `execute-plan` to run a brief from `docs/briefs/`, `review-security` before going public, `split-to-prs` if a branch gets too big.

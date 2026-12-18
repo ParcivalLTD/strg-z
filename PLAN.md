@@ -36,9 +36,9 @@ founder and AI-agent builders: the conflict check, ask-first and honest red reso
 1. **Build Strg+Z.** Don't switch ideas.
 2. **One challenge on top: Mazed.** The site reads as one challenge per team; confirm with a host. Crypto
    escrow is dropped.
-3. **Everything is built in Grok Build.** The base (plan, core engine, tests, scripts) and timeline UI were
-   built first, then parallel Grok Build agents built the wrappers, the agent loop, the voice agent, and the
-   unknown-tool inference across separate branches/PRs.
+3. **Everything is built in Cursor & Grok Build.** The base (plan, core engine, tests, scripts) and UI were
+   built in Cursor / Grok Build, and parallel Grok Build & Cursor Cloud Agents built the wrappers, agent loop,
+   voice agent, World Grid, and unknown-tool inference across isolated branches/PRs.
 4. **The core is done; don't rebuild it.** `backend/strgz/engine.py` already has the middleware, journal,
    rewind with re-read verification, conflict check, holds and ask-first, with 10 passing tests.
 5. **Colours are fixed per service**, never decided by a model. Grok is only used for tools it has never seen.

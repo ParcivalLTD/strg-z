@@ -30,3 +30,9 @@ web/dist/
 
 # agent worktrees
 .cursor/worktrees/
+
+# launch video workspace heavy outputs & raw clips
+video/node_modules/
+video/out/
+video/public/clips/*.mp4
+video/public/audio/voiceover*.wav

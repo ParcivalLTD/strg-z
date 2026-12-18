@@ -75,8 +75,8 @@ ls docs/briefs/
 
 The table should reflect the real workstreams from the git history:
 
-- Core engine, API contract, timeline UI, and scripts (main session).
-- Parallel Grok Build agents (`docs/briefs/A–F`): Calendar/Gmail/Mailpit, Slack/GitHub, Stripe, Grok agent loop + task cards + unknown-tool inference, Mazed voice, and Judge UI task cards + Board panel.
+- Core engine, API contract, History UI, and scripts (Cursor / Grok Build main session).
+- Parallel Grok Build & Cursor Cloud Agents (`docs/briefs/A–K`): Calendar/Gmail/Mailpit, Slack/GitHub, Stripe, Grok agent loop + task cards + unknown-tool inference, Mazed voice, Judge UI task cards + World Grid, demo hardening, and trusted agent loop.
 
 For the Grok Build part, give the judges what they score:
 
