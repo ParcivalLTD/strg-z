@@ -14,8 +14,9 @@ re-read that proves the undo.
 
 ## What it does
 
-- **Slider rewind, newest first** — drag the playhead back along the tape; each clip undoes in reverse order
-  and drops to the lower lane ([`web/src/components/Tape.vue`](web/src/components/Tape.vue)).
+- **Undo back to here, newest first** — a plain history list of what the agent changed; hover any row to undo it
+  and everything newer, in reverse order, each one checked in the real app
+  ([`web/src/components/History.vue`](web/src/components/History.vue)).
 - **Verified undo** — after every undo the engine re-reads the object; unverified never becomes `undone`
   ([`backend/strgz/engine.py`](backend/strgz/engine.py)).
 - **Conflict check** — if a person changed the object after the agent, rewind stops and asks keep vs
@@ -121,7 +122,8 @@ Built at the Grok Build Hackathon Vienna, 18 Dec 2026, from parallel Grok Build 
 | G Demo hardening | [G](docs/briefs/G-demo-hardening.md) | [#7](https://github.com/ParcivalLTD/strg-z/pull/7) | [`scripts/demo_reset.sh`](scripts/demo_reset.sh), [`test_demo_path.py`](backend/tests/test_demo_path.py), `ConnectionBanner`, stage readability | `pytest` + `pnpm build` + live reset check |
 | F World Grid (wave 2) | [F](docs/briefs/F-world-grid.md) | [#8](https://github.com/ParcivalLTD/strg-z/pull/8) | Live 4-pane second-screen `?world=1` grid + human-edit conflict button | [`test_world.py`](backend/tests/test_world.py); `pnpm build` |
 | J Frontend restyle | [J](docs/briefs/J-frontend-cursoraustria-restyle.md) | [#9](https://github.com/ParcivalLTD/strg-z/pull/9) | Brutalist-minimalist obsidian design tokens & visual polish | `pnpm build`; live `1920×1080` + `?stage=1` QA |
-| Tape UI + World Board | — | [#11](https://github.com/ParcivalLTD/strg-z/pull/11), [#12](https://github.com/ParcivalLTD/strg-z/pull/12) | Tape playhead UI (`Tape.vue`, `TaskKeys.vue`, `Inspector.vue`) + unknown Board tile in `?world=1` | `pnpm build`; live stack verified |
+| Tape UI + World Board | — | [#11](https://github.com/ParcivalLTD/strg-z/pull/11), [#12](https://github.com/ParcivalLTD/strg-z/pull/12) | Tape playhead UI (since replaced) + unknown Board tile in `?world=1` | `pnpm build`; live stack verified |
+| History UI | — | `feat/history-ui` | Light, plain-language history list per [`design.md`](.cursor/skills/strgz-hackathon/references/design.md): `History.vue`, `TaskButtons.vue`, `describe.ts` | `pnpm build`; mock, live, stage and phone checked |
 
 Merge commits: `git log --merges` shows PRs #1–#12 plus `ui-timeline`.
 

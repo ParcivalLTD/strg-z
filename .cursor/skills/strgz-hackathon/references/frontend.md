@@ -9,9 +9,10 @@ app fits in your head, and nothing gets loaded from the network at the venue.
 |---|---|
 | `src/api.ts` | Typed client: REST calls, the SSE subscription with reconnect, URL modes |
 | `src/mock.ts` | In-browser fake backend for `?mock=1` (same interface as `api.ts`) |
-| `src/timeline.ts` | Slider maths: the stop ↔ `to_id` mapping, which rows are "in effect" |
+| `src/timeline.ts` | State: the journal rows, which are "in effect", undo-back-to-here ↔ `to_id`, toasts |
+| `src/describe.ts` | Turns a row into the plain sentence and status word the list shows (no tool names or raw IDs) |
 | `src/App.vue` | Layout, keyboard (`Ctrl/Cmd+Z`, `1`–`6` run task cards), the dev toolbar |
-| `src/components/` | `Tape` (clips + playhead, the rewind slider), `TaskKeys`, `Inspector`, `ConflictDialog`, `ServiceGlyph`, `VoiceCallPanel`, `WorldGrid` |
+| `src/components/` | `History` (the list, row states, undo back to here, details), `TaskButtons`, `ConflictDialog`, `ConnectionBanner`, `ServiceGlyph`, `VoiceCallPanel`, `WorldGrid` |
 | `src/style.css` | Design tokens and the global styles |
 | `vite.config.ts` | `/api` proxy to `:8000`, set up so SSE isn't buffered |
 
