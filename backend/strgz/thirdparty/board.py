@@ -7,6 +7,8 @@ the proxy trusts about it.
 """
 
 import itertools
+from collections.abc import Callable
+from typing import Any
 
 from fastmcp import FastMCP
 
@@ -16,10 +18,34 @@ COLUMNS = ("To do", "Doing", "Done")
 
 _ids = itertools.count(1)
 CARDS: dict[str, dict] = {}
+# Wired by the server so GET /api/board and the board SSE event stay in sync with mutations
+# (including undos that call tools with middleware off).
+_on_change: Callable[[dict[str, Any]], None] | None = None
+
+
+def on_change(cb: Callable[[dict[str, Any]], None] | None) -> None:
+    global _on_change
+    _on_change = cb
+
+
+def snapshot() -> dict[str, Any]:
+    """Public board state for the UI: columns plus non-archived cards."""
+    cards = [
+        {"card_id": c["card_id"], "title": c["title"], "column": c["column"]}
+        for c in CARDS.values()
+        if not c["archived"]
+    ]
+    return {"columns": list(COLUMNS), "cards": cards}
+
+
+def _notify() -> None:
+    if _on_change is not None:
+        _on_change(snapshot())
 
 
 def reset() -> None:
     CARDS.clear()
+    _notify()
 
 
 def _card(card_id: str) -> dict:
@@ -39,6 +65,7 @@ def create_card(title: str, column: str = "To do") -> dict:
     """Add a card to the project board."""
     card = {"card_id": f"card_{next(_ids)}", "title": title, "column": _column(column), "archived": False}
     CARDS[card["card_id"]] = card
+    _notify()
     return dict(card)
 
 
@@ -46,6 +73,7 @@ def create_card(title: str, column: str = "To do") -> dict:
 def move_card(card_id: str, column: str) -> dict:
     """Move a card to another column (To do, Doing, Done)."""
     _card(card_id)["column"] = _column(column)
+    _notify()
     return dict(CARDS[card_id])
 
 
@@ -53,6 +81,7 @@ def move_card(card_id: str, column: str) -> dict:
 def rename_card(card_id: str, title: str) -> dict:
     """Change a card's title."""
     _card(card_id)["title"] = title
+    _notify()
     return dict(CARDS[card_id])
 
 
@@ -60,6 +89,7 @@ def rename_card(card_id: str, title: str) -> dict:
 def archive_card(card_id: str) -> dict:
     """Archive a card: it disappears from the board but can be restored."""
     _card(card_id)["archived"] = True
+    _notify()
     return dict(CARDS[card_id])
 
 
@@ -67,6 +97,7 @@ def archive_card(card_id: str) -> dict:
 def restore_card(card_id: str) -> dict:
     """Bring an archived card back onto the board."""
     _card(card_id)["archived"] = False
+    _notify()
     return dict(CARDS[card_id])
 
 
@@ -74,6 +105,7 @@ def restore_card(card_id: str) -> dict:
 def delete_card(card_id: str) -> dict:
     """Delete a card for good."""
     CARDS.pop(card_id, None)
+    _notify()
     return {"deleted": card_id}
 
 
