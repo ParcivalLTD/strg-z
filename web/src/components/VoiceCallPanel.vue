@@ -94,10 +94,10 @@ async function openRoom(relayOnly: boolean) {
 
   // Campus/venue Wi-Fi often blocks UDP & TCP 7881; TURN/TLS over port 443 works reliably.
   const opts = relayOnly
-    ? { rtcConfig: { iceTransportPolicy: 'relay' as const }, peerConnectionTimeout: 10000 }
-    : { peerConnectionTimeout: 7000 }
+    ? { rtcConfig: { iceTransportPolicy: 'relay' as const }, peerConnectionTimeout: 14000 }
+    : { peerConnectionTimeout: 10000 }
 
-  await withTimeout(r.connect(creds.url, creds.token, opts), 11000, 'WebRTC connect timed out')
+  await withTimeout(r.connect(creds.url, creds.token, opts), 15000, 'WebRTC connect timed out')
   await r.startAudio().catch(() => {})
   return r
 }
@@ -107,6 +107,25 @@ async function connect() {
   state.value = 'connecting'
   error.value = ''
   lastHeard.value = ''
+
+  // Firefox / Zen Browser restricts WebRTC ICE gathering until getUserMedia is granted first.
+  let micGranted = false
+  if (navigator.mediaDevices?.getUserMedia) {
+    phase.value = 'Allow mic…'
+    try {
+      const stream = await withTimeout(
+        navigator.mediaDevices.getUserMedia({ audio: true }),
+        15000,
+        'Allow mic in browser bar',
+      )
+      stream.getTracks().forEach((t) => t.stop())
+      micGranted = true
+    } catch (micErr) {
+      // Continue connecting so user can still hear Mazed even without a mic device.
+      error.value = micErr instanceof Error ? micErr.message : 'Mic permission denied'
+    }
+  }
+
   // Default to TURN/TLS relay (port 443) so restrictive venue Wi-Fi works immediately; pass ?direct=1 for UDP.
   const useDirectFirst = params.get('direct') === '1'
   let r: Room
@@ -124,16 +143,18 @@ async function connect() {
     }
   }
 
-  muted.value = false
+  muted.value = !micGranted
   state.value = 'live'
   phase.value = ''
 
-  // Request mic after room is already live so a slow browser permission prompt never freezes "Connecting…"
-  try {
-    await withTimeout(r.localParticipant.setMicrophoneEnabled(true), 12000, 'Allow microphone in browser')
-  } catch (micErr) {
-    muted.value = true
-    error.value = micErr instanceof Error ? micErr.message : 'Mic unavailable'
+  if (micGranted) {
+    try {
+      await r.localParticipant.setMicrophoneEnabled(true)
+      error.value = ''
+    } catch (micErr) {
+      muted.value = true
+      error.value = micErr instanceof Error ? micErr.message : 'Mic unavailable'
+    }
   }
 }
 
