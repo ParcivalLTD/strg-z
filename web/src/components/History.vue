@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// The history list (references/design.md, Components): newest at the top, one sentence per change,
-// a status word, and "Undo back to here" on hover or focus, which undoes this change and every newer one.
+// The history list (references/design.md, Components): newest at the top, one sentence per change on a
+// vertical spine. "Undo back to here" darkens the spine down to that row and strikes through what it undoes.
 import { computed, ref } from 'vue'
 import type { Action } from '../api'
 import { actions, now, rewindable, rewinding, rewindTo } from '../timeline'
@@ -10,14 +10,12 @@ import ServiceGlyph from './ServiceGlyph.vue'
 defineProps<{ busyIds: Set<number> }>()
 const emit = defineEmits<{ confirm: [id: number, approve: boolean]; conflict: [id: number] }>()
 
-const rows = computed(() =>
-  actions.value.map((a, i) => ({ a, i })).reverse(),
-)
+const rows = computed(() => actions.value.map((a, i) => ({ a, i })).reverse())
 const hover = ref<number | null>(null)
 const open = ref<number | null>(null)
 
 const undoCount = (i: number) => actions.value.slice(i).filter(rewindable).length
-const shaded = (i: number, a: Action) => hover.value !== null && i >= hover.value && rewindable(a)
+const shaded = (i: number) => hover.value !== null && i >= hover.value
 const toIdFor = (i: number) => (i === 0 ? 0 : actions.value[i - 1].id)
 
 function undoFrom(i: number) {
@@ -38,14 +36,15 @@ function tone(a: Action): string {
     case 'conflict':
     case 'failed':
       return 'red'
-    case 'blocked':
-    case 'undoing':
-      return 'muted'
     default:
-      return a.colour
+      return 'muted'
   }
 }
-const word = (a: Action) => statusWord(a, now.value) ?? CLASS_WORD[a.colour]
+/** The chip word; null for a plain "done" row, which shows only its undo-class dot. */
+function chip(a: Action): string | null {
+  if (a.status === 'undone') return 'Undone'
+  return statusWord(a, now.value)
+}
 const hhmm = (iso: string) =>
   new Date(iso).toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit', hour12: false })
 function holdFrac(a: Action) {
@@ -70,14 +69,16 @@ function leave(e: FocusEvent) {
         v-for="{ a, i } in rows"
         :key="a.id"
         class="row"
-        :class="[a.status, { off: OFF.has(a.status), shaded: shaded(i, a), busy: busyIds.has(a.id) }]"
-        @mouseenter="undoCount(i) && (hover = i)"
-        @mouseleave="hover = null"
-        @focusin="undoCount(i) && (hover = i)"
-        @focusout="leave"
+        :class="[
+          a.status,
+          { off: OFF.has(a.status), shaded: shaded(i), edge: hover === i, busy: busyIds.has(a.id) },
+        ]"
       >
         <div class="line">
-          <span class="glyph" aria-hidden="true"><ServiceGlyph :service="glyphOf(a)" /></span>
+          <span class="node" :style="{ '--f': holdFrac(a) }" aria-hidden="true">
+            <span v-if="a.status === 'undoing'" class="spinner" />
+            <ServiceGlyph v-else :service="glyphOf(a)" />
+          </span>
           <button
             type="button"
             class="what"
@@ -86,14 +87,25 @@ function leave(e: FocusEvent) {
             @click="open = open === a.id ? null : a.id"
           >
             <span class="sentence">{{ describe(a) }}</span>
+            <span class="time">{{ hhmm(a.ts) }}</span>
           </button>
-          <span class="time">{{ hhmm(a.ts) }}</span>
-          <span class="status" :class="tone(a)">
-            <span v-if="a.status === 'undoing'" class="spinner" aria-hidden="true" />
-            <span v-else class="pip" aria-hidden="true" />
-            {{ word(a) }}
+          <span class="status">
+            <span v-if="chip(a)" class="chip" :class="tone(a)">
+              <ServiceGlyph v-if="a.status === 'undone' && a.verify?.ok" service="check" />
+              {{ chip(a) }}<span v-if="a.status === 'undone' && a.verify?.ok" class="sr-only"> and checked</span>
+            </span>
+            <span v-else class="cls" :class="`c-${a.colour}`">
+              <span class="dot" aria-hidden="true" />
+              <span class="cls-word">{{ CLASS_WORD[a.colour] }}</span>
+            </span>
           </span>
-          <span class="acts">
+          <span
+            class="acts"
+            @mouseenter="undoCount(i) && (hover = i)"
+            @mouseleave="hover = null"
+            @focusin="undoCount(i) && (hover = i)"
+            @focusout="leave"
+          >
             <template v-if="a.status === 'pending'">
               <button type="button" class="btn small primary" :disabled="busyIds.has(a.id)" @click="emit('confirm', a.id, true)">Allow</button>
               <button type="button" class="btn small" :disabled="busyIds.has(a.id)" @click="emit('confirm', a.id, false)">Block</button>
@@ -105,75 +117,152 @@ function leave(e: FocusEvent) {
               type="button"
               class="btn small undo"
               :aria-label="`Undo back to here: ${undoCount(i)} ${undoCount(i) === 1 ? 'change' : 'changes'}`"
+              :title="`Undo back to here`"
               @click="undoFrom(i)"
             >
-              Undo {{ undoCount(i) === 1 ? '' : `${undoCount(i)} changes` }}
+              <ServiceGlyph service="undo" />
+              <span v-if="undoCount(i) > 1" class="n">{{ undoCount(i) }}</span>
             </button>
           </span>
         </div>
-        <div v-if="a.status === 'held'" class="drain" :style="{ '--f': holdFrac(a) }" aria-hidden="true" />
-        <dl v-if="open === a.id" :id="`d-${a.id}`" class="details">
-          <div><dt>How undo works</dt><dd>{{ a.undo?.label ?? 'No undo known for this' }}</dd></div>
-          <div v-if="a.note"><dt>Note</dt><dd>{{ a.note }}</dd></div>
-          <div v-if="check(a)"><dt>Check</dt><dd>{{ check(a) }}</dd></div>
-          <div><dt>Called</dt><dd><code>{{ a.tool }}</code> by {{ a.agent }}</dd></div>
-        </dl>
+        <Transition name="details">
+          <dl v-if="open === a.id" :id="`d-${a.id}`" class="details">
+            <div><dt>Undo</dt><dd>{{ a.undo?.label ?? 'No undo known for this' }}</dd></div>
+            <div v-if="a.note"><dt>Note</dt><dd>{{ a.note }}</dd></div>
+            <div v-if="check(a)"><dt>Check</dt><dd>{{ check(a) }}</dd></div>
+            <div><dt>Called</dt><dd><code>{{ a.tool }}</code> · {{ a.agent }}</dd></div>
+          </dl>
+        </Transition>
       </li>
     </ol>
     <div v-else class="empty">
+      <span class="empty-mark" aria-hidden="true"><ServiceGlyph service="undo" /></span>
       <p class="empty-title">Nothing to undo yet</p>
-      <p class="empty-body">Run a task, and every change Grok makes shows up here.</p>
+      <p class="empty-body">Run a task. Every change Grok makes lands here.</p>
     </div>
   </section>
 </template>
 
 <style scoped>
-.history {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-card);
-  overflow: hidden;
-}
 .list {
+  position: relative;
   list-style: none;
   margin: 0;
   padding: 0;
 }
+/* the spine: one line through every change, oldest at the bottom */
+.list::before {
+  content: '';
+  position: absolute;
+  left: calc(var(--node) / 2);
+  top: 2rem;
+  bottom: 2rem;
+  width: 1px;
+  background: var(--line-strong);
+}
 .row {
   position: relative;
-  border-top: 1px solid var(--line);
-  transition: background var(--dur) var(--ease);
   animation: slide-in 200ms var(--ease) both;
-}
-.row:first-child {
-  border-top: 0;
 }
 @keyframes slide-in {
   from {
     opacity: 0;
-    transform: translateY(-6px);
+    transform: translateY(-8px);
   }
 }
 .line {
+  position: relative;
   display: grid;
-  grid-template-columns: 1.5rem minmax(0, 1fr) 3rem 12rem 9.5rem;
+  grid-template-columns: var(--node) minmax(0, 1fr) auto minmax(5.5rem, auto);
   align-items: center;
-  gap: 0.75rem;
-  min-height: 3.5rem;
-  padding: 0.5rem 1rem;
+  gap: 1rem;
+  min-height: 4rem;
+  padding: 0.5rem 0;
 }
-.glyph {
-  display: inline-flex;
+/* "undo back to here" preview: the spine turns black from the top down to the hovered row */
+.shaded .line::before {
+  content: '';
+  position: absolute;
+  left: calc(var(--node) / 2 - 1px);
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  border-radius: 3px;
+  background: var(--text);
+}
+.shaded:first-child .line::before {
+  top: 50%;
+}
+.edge .line::before {
+  bottom: 50%;
+}
+.shaded:first-child.edge .line::before {
+  display: none;
+}
+
+.node {
+  --glyph: 1rem;
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: var(--node);
+  height: var(--node);
+  color: var(--text);
+  background: var(--surface);
+  border: 1.5px solid var(--text);
+  border-radius: 50%;
+  transition:
+    border-color var(--dur) var(--ease),
+    color var(--dur) var(--ease),
+    transform var(--dur) var(--ease);
+}
+.node > * {
+  position: relative;
+  z-index: 1;
+}
+.off .node,
+.shaded .node {
   color: var(--text-2);
+  border: 1.5px dashed var(--line-strong);
 }
+.shaded .node {
+  transform: scale(0.9);
+}
+.undoing .node {
+  border-color: var(--line-strong);
+}
+.pending .node {
+  border-color: var(--amber);
+  color: var(--amber);
+}
+.conflict .node,
+.failed .node {
+  border-color: var(--red);
+  color: var(--red);
+}
+/* held: the ring around the node drains as the send time comes closer */
+.held .node {
+  border: 0;
+  background: conic-gradient(var(--amber) calc(var(--f) * 1turn), var(--line) 0);
+}
+.held .node::after {
+  content: '';
+  position: absolute;
+  inset: 2px;
+  border-radius: 50%;
+  background: var(--surface);
+}
+
 .what {
-  display: block;
+  display: grid;
+  gap: 0.1rem;
   min-width: 0;
   padding: 0.25rem 0;
   text-align: left;
   background: none;
   border: 0;
-  border-radius: 4px;
+  border-radius: 6px;
   cursor: pointer;
 }
 .sentence {
@@ -181,121 +270,90 @@ function leave(e: FocusEvent) {
   font-size: 1.0625rem;
   line-height: 1.35;
   overflow-wrap: anywhere;
+  transition: color var(--dur) var(--ease);
 }
 .time {
-  justify-self: end;
   font-size: 0.8125rem;
   color: var(--text-2);
   font-variant-numeric: tabular-nums;
 }
-.status {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  font-size: 0.875rem;
-  font-weight: 500;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
+.off .sentence,
+.shaded .sentence {
+  color: var(--text-2);
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
 }
-.pip {
-  width: 0.5rem;
-  height: 0.5rem;
-  border-radius: 50%;
-  background: currentColor;
-}
-.status.green {
-  color: var(--green);
-}
-.status.amber {
-  color: var(--amber);
-}
-.status.red {
-  color: var(--red);
-}
-.status.muted {
+.undoing .sentence {
   color: var(--text-2);
 }
-.held .status,
-.pending .status {
-  padding: 0.2rem 0.6rem;
-  background: var(--amber-bg);
-  border-radius: var(--radius-pill);
+
+.status {
+  --glyph: 0.875rem;
+  display: inline-flex;
+  justify-content: flex-end;
 }
+.cls {
+  display: inline-flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.cls-word {
+  opacity: 0;
+  transform: translateX(4px);
+  transition:
+    opacity var(--dur) var(--ease),
+    transform var(--dur) var(--ease);
+}
+.row:hover .cls-word,
+.row:focus-within .cls-word {
+  opacity: 1;
+  transform: none;
+}
+
 .acts {
+  --glyph: 1rem;
   display: inline-flex;
   justify-content: flex-end;
   gap: 0.4rem;
-  min-width: 0;
-}
-.status {
-  justify-self: start;
 }
 .undo {
+  min-width: 2rem;
+  padding: 0 0.6rem;
   opacity: 0;
-  transition: opacity var(--dur) var(--ease);
+  transition:
+    opacity var(--dur) var(--ease),
+    background var(--dur) var(--ease),
+    color var(--dur) var(--ease);
 }
 .row:hover .undo,
 .row:focus-within .undo {
   opacity: 1;
 }
-
-/* the person is needed: a left edge, not a fill */
-.pending::before,
-.conflict::before,
-.failed::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 3px;
-  background: var(--amber);
+.undo:hover:not(:disabled) {
+  color: var(--on-primary);
+  background: var(--primary);
+  border-color: var(--primary);
 }
-.conflict::before,
-.failed::before {
-  background: var(--red);
-}
-
-/* undone rows stay: they are the proof */
-.off .sentence {
-  color: var(--text-2);
-  text-decoration: line-through;
-  text-decoration-color: currentColor;
-}
-.off .glyph {
-  opacity: 0.6;
-}
-.undoing .sentence {
-  color: var(--text-2);
-}
-.shaded {
-  background: var(--red-bg);
-}
-.shaded .sentence {
-  text-decoration: line-through;
-  text-decoration-color: var(--red);
-}
-
-.drain {
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  height: 2px;
-  width: calc(var(--f) * 100%);
-  background: var(--amber);
-  transition: width 250ms linear;
+.n {
+  font-variant-numeric: tabular-nums;
 }
 
 .details {
   display: grid;
-  gap: 0.35rem;
-  margin: 0;
-  padding: 0 1rem 0.9rem 3.25rem;
+  gap: 0.4rem;
+  margin: 0 0 0.75rem calc(var(--node) + 1rem);
+  padding: 0.85rem 1rem;
   font-size: 0.875rem;
+  background: var(--surface-2);
+  border-radius: var(--radius-inner);
 }
 .details div {
   display: grid;
-  grid-template-columns: 8.5rem minmax(0, 1fr);
+  grid-template-columns: 4.5rem minmax(0, 1fr);
   gap: 0.75rem;
 }
 .details dt {
@@ -309,14 +367,38 @@ function leave(e: FocusEvent) {
   font-family: var(--font-mono);
   font-size: 0.8125rem;
 }
+.details-enter-active,
+.details-leave-active {
+  transition:
+    opacity var(--dur) var(--ease),
+    transform var(--dur) var(--ease);
+}
+.details-enter-from,
+.details-leave-to {
+  opacity: 0;
+  transform: translateY(-4px);
+}
 
 .empty {
-  padding: 3rem 1.5rem;
+  display: grid;
+  justify-items: center;
+  padding: 4rem 1.5rem;
   text-align: center;
+}
+.empty-mark {
+  --glyph: 1.75rem;
+  display: grid;
+  place-items: center;
+  width: 4.5rem;
+  height: 4.5rem;
+  margin-bottom: 1.25rem;
+  color: var(--text-2);
+  border: 1.5px dashed var(--line-strong);
+  border-radius: 50%;
 }
 .empty-title {
   margin: 0;
-  font-size: 1.0625rem;
+  font-size: 1.375rem;
   font-weight: 500;
 }
 .empty-body {
@@ -328,45 +410,41 @@ function leave(e: FocusEvent) {
 :root.stage .details {
   display: none;
 }
-:root.stage .line {
-  grid-template-columns: 1.5rem minmax(0, 1fr) 12rem 9.5rem;
-}
 
 @media (max-width: 640px) {
   .line {
-    grid-template-columns: 1.5rem minmax(0, 1fr) auto;
+    grid-template-columns: var(--node) minmax(0, 1fr) auto;
     grid-template-areas:
-      'g what what'
+      'n what what'
       '. status acts';
-    row-gap: 0.35rem;
-    padding: 0.75rem;
+    row-gap: 0.25rem;
+    column-gap: 0.75rem;
   }
-  .glyph {
-    grid-area: g;
+  .node {
+    grid-area: n;
+    align-self: start;
   }
   .what {
     grid-area: what;
   }
   .status {
     grid-area: status;
-    min-width: 0;
-    white-space: normal;
+    justify-content: flex-start;
   }
   .acts {
     grid-area: acts;
   }
-  .time {
-    display: none;
+  .cls-word,
+  .undo {
+    opacity: 1;
+    transform: none;
   }
   .details {
-    padding-left: 0.75rem;
+    margin-left: 0;
   }
   .details div {
     grid-template-columns: 1fr;
     gap: 0;
-  }
-  .undo {
-    opacity: 1;
   }
 }
 </style>

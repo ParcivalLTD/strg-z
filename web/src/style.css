@@ -1,19 +1,19 @@
-/* Tokens: references/design.md (light theme, contrast computed with the WCAG formula). */
+/* Tokens: references/design.md. Black on white, pill controls, one filled button. */
 :root {
-  --bg: #fafaf9;
+  --bg: #ffffff;
   --surface: #ffffff;
-  --surface-2: #f2f2f0;
-  --surface-3: #ebebe8;
-  --surface-3-hover: #e3e3df;
+  --surface-2: #f4f4f3;
+  --surface-3: #ececea;
+  --surface-3-hover: #e2e2df;
 
-  --text: #1c1c1e;
-  --text-2: #5f5f66;
-  --text-3: #5f5f66;
-  --eyebrow: #5f5f66;
+  --text: #111111;
+  --text-2: #6b6b70;
+  --text-3: #6b6b70;
+  --eyebrow: #6b6b70;
   --ink: #ffffff;
 
-  --line: #e6e6e3;
-  --line-strong: #c9c9c4;
+  --line: #ececea;
+  --line-strong: #d4d4d0;
 
   --green: #1f7a4d;
   --amber: #8a5a00;
@@ -26,22 +26,25 @@
   --red-bg: #fdecea;
 
   --focus: #2563eb;
-  --primary: #1c1c1e;
-  --primary-hover: #3a3a3d;
+  --primary: #111111;
+  --primary-hover: #333333;
   --on-primary: #ffffff;
-  --scrim: rgba(28, 28, 30, 0.4);
-  --shadow: 0 8px 24px rgba(28, 28, 30, 0.14);
+  --on-primary-dim: rgba(255, 255, 255, 0.3);
+  --scrim: rgba(17, 17, 17, 0.35);
+  --shadow: 0 12px 32px rgba(17, 17, 17, 0.12);
+  --shadow-dock: 0 6px 24px rgba(17, 17, 17, 0.08);
 
   --font-sans: 'Geist Sans', ui-sans-serif, system-ui, sans-serif;
   --font-mono: 'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
 
   --dur: 180ms;
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
-  --radius: 8px;
-  --radius-card: 12px;
-  --radius-inner: 8px;
+  --radius: 9999px;
+  --radius-card: 20px;
+  --radius-inner: 14px;
   --radius-pill: 9999px;
-  --page: 880px;
+  --node: 2.25rem;
+  --page: 760px;
 
   color-scheme: light;
   font-family: var(--font-sans);
@@ -58,7 +61,7 @@
 /* ?stage=1: projector. About 1.35x; times and details hide (references/design.md, Projector). */
 :root.stage {
   font-size: 21.6px;
-  --page: min(1100px, calc(100vw - 2rem));
+  --page: min(1000px, calc(100vw - 2rem));
 }
 
 :root.stage body,
@@ -85,7 +88,7 @@ body {
   height: 100%;
 }
 
-/* Phones: the whole page scrolls; the footer is not pinned. */
+/* Phones: the whole page scrolls. */
 @media (max-width: 760px) {
   html,
   body,
@@ -105,7 +108,18 @@ button {
   outline-offset: 2px;
 }
 
-/* Crisp inset hairline — depth without drop shadows. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 .v-border {
   position: relative;
 }
@@ -140,14 +154,13 @@ button {
   line-height: 1.4;
   color: var(--text-2);
   background: var(--surface-2);
-  border: 1px solid var(--line);
-  border-radius: 5px;
+  border-radius: var(--radius-pill);
 }
 
 .dot {
   display: inline-block;
-  width: 0.45rem;
-  height: 0.45rem;
+  width: 0.5rem;
+  height: 0.5rem;
   border-radius: 50%;
   background: currentColor;
   flex: none;
@@ -163,32 +176,36 @@ button {
   color: var(--red);
 }
 
+/* Buttons: pills. Quiet by default; .primary is the one filled button on the page. */
 .btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   white-space: nowrap;
-  gap: 0.4rem;
+  gap: 0.45rem;
   height: 2.5rem;
-  padding: 0 1rem;
+  padding: 0 1.1rem;
   font-size: 0.9375rem;
   font-weight: 500;
   color: var(--text);
   background: var(--surface);
   border: 1px solid var(--line-strong);
-  border-radius: var(--radius);
-  box-shadow: none;
+  border-radius: var(--radius-pill);
   cursor: pointer;
   transition:
     background var(--dur) var(--ease),
     border-color var(--dur) var(--ease),
-    color var(--dur) var(--ease);
+    color var(--dur) var(--ease),
+    transform var(--dur) var(--ease);
 }
 .btn:hover:not(:disabled) {
-  background: var(--surface-3);
-  border-color: var(--line-strong);
+  border-color: var(--text);
+}
+.btn:active:not(:disabled) {
+  transform: scale(0.97);
 }
 .btn:disabled {
-  opacity: 0.45;
+  opacity: 0.4;
   cursor: not-allowed;
 }
 .btn.primary {
@@ -205,23 +222,60 @@ button {
 }
 .btn.small {
   height: 2rem;
-  padding: 0 0.75rem;
+  padding: 0 0.85rem;
   font-size: 0.875rem;
 }
 .btn.ghost {
-  background: var(--surface-3);
+  background: var(--surface-2);
   border-color: transparent;
-  color: var(--text);
 }
 .btn.ghost:hover:not(:disabled) {
-  background: var(--surface-3-hover);
+  background: var(--surface-3);
+  border-color: transparent;
+}
+.btn.icon {
+  width: 2.5rem;
+  padding: 0;
+}
+.btn.icon.small {
+  width: 2rem;
+}
+
+/* Status chip: always a word, never colour alone. */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  height: 1.75rem;
+  padding: 0 0.7rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  white-space: nowrap;
+  border-radius: var(--radius-pill);
+  font-variant-numeric: tabular-nums;
+}
+.chip.green {
+  color: var(--green);
+  background: var(--green-bg);
+}
+.chip.amber {
+  color: var(--amber);
+  background: var(--amber-bg);
+}
+.chip.red {
+  color: var(--red);
+  background: var(--red-bg);
+}
+.chip.muted {
+  color: var(--text-2);
+  background: var(--surface-2);
 }
 
 .spinner {
   display: inline-block;
-  width: 0.75rem;
-  height: 0.75rem;
-  border: 2px solid var(--line);
+  width: 0.875rem;
+  height: 0.875rem;
+  border: 2px solid var(--line-strong);
   border-top-color: var(--text);
   border-radius: 50%;
   animation: spin 0.8s linear infinite;

@@ -25,6 +25,7 @@ import ConflictDialog from './components/ConflictDialog.vue'
 import ConnectionBanner from './components/ConnectionBanner.vue'
 import VoiceCallPanel from './components/VoiceCallPanel.vue'
 import WorldGrid from './components/WorldGrid.vue'
+import ServiceGlyph from './components/ServiceGlyph.vue'
 
 const worldMode = params.get('world') === '1'
 if (flags.stage && !worldMode) document.documentElement.classList.add('stage')
@@ -35,20 +36,21 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 const hhmm = (iso: string) =>
   new Date(iso).toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit', hour12: false })
 
-const heading = computed(() => {
+const NEEDS_YOU = new Set(['pending', 'conflict', 'failed'])
+const needsYou = computed(() => actions.value.filter((a) => NEEDS_YOU.has(a.status)).length)
+const unit = computed(() => {
+  if (rewinding.value) return 'Undoing…'
+  if (!live.value && !needsYou.value) return 'Everything undone'
+  return `${live.value === 1 ? 'change' : 'changes'} in effect`
+})
+const heading = computed(() => (total.value ? `${live.value} ${unit.value}` : 'Nothing to undo yet'))
+const subline = computed(() => {
+  if (!total.value) return ''
   if (rewinding.value) {
     const { done, total: t } = rewindProgress.value
-    return `Undoing ${Math.min(done + 1, t)} of ${t}…`
+    return `${Math.min(done + 1, t)} of ${t} · each one checked in the real app`
   }
-  if (!total.value) return 'Nothing to undo yet'
-  return `Grok made ${plural(total.value, 'change', 'changes')}`
-})
-const subline = computed(() => {
-  if (rewinding.value) return 'Newest first. Each one is checked in the real app.'
-  if (!total.value) return 'Strg+Z keeps every change your AI agent makes undoable.'
-  const since = `since you sat down at ${hhmm(actions.value[0].ts)}`
-  if (!live.value) return `Everything is undone · ${since}`
-  return `${live.value} still in effect · ${since}`
+  return `Grok made ${plural(total.value, 'change', 'changes')} since ${hhmm(actions.value[0].ts)}`
 })
 
 const busy = reactive(new Set<number>())
@@ -124,21 +126,52 @@ onBeforeUnmount(() => {
     <ConnectionBanner />
 
     <div class="page">
-      <div class="brand">
-        <span class="name">Strg+Z</span>
-        <span class="tagline">Undo for your AI agent</span>
-        <span v-if="flags.mock" class="demo-tag">Demo data</span>
+      <header class="top">
+        <span class="brand">
+          <span class="logo" aria-hidden="true"><ServiceGlyph service="undo" /></span>
+          <span class="name">Strg+Z</span>
+        </span>
+        <span v-if="flags.mock" class="chip amber">Demo data</span>
+        <span class="spacer" />
+        <VoiceCallPanel />
+        <a
+          class="btn icon second"
+          href="?world=1"
+          target="_blank"
+          rel="noopener"
+          aria-label="Open the second screen"
+          title="Open the second screen"
+        >
+          <ServiceGlyph service="screen" />
+        </a>
+      </header>
+
+      <div v-if="flags.dev" class="dev">
+        <span class="label">Dev</span>
+        <button v-for="k in DEMO_KINDS" :key="k" type="button" class="btn small" @click="demoAct(k)">{{ k }}</button>
+        <button type="button" class="btn small" @click="reset()">Reset</button>
       </div>
 
-      <header class="summary">
-        <div aria-live="polite">
-          <h1 class="heading">{{ heading }}</h1>
-          <p class="subline">{{ subline }}</p>
+      <section class="hero" :class="{ quiet: !total }" aria-live="polite">
+        <div class="tally">
+          <h1 class="heading" :class="{ 'sr-only': !total }">
+            <template v-if="total">
+              <span class="count" :class="{ zero: !live }">{{ live }}</span>
+              <span class="unit">{{ unit }}</span>
+            </template>
+            <template v-else>{{ heading }}</template>
+          </h1>
+          <p v-if="subline" class="subline">
+            {{ subline }}<span v-if="needsYou && !rewinding" class="needs"> · {{ needsYou }} {{ needsYou === 1 ? 'needs' : 'need' }} you</span>
+          </p>
         </div>
-        <button v-if="live && !rewinding" type="button" class="btn primary" @click="rewindTo(0)">
-          Undo everything
-        </button>
-      </header>
+        <Transition name="pop">
+          <button v-if="live && !rewinding" type="button" class="btn primary big" @click="rewindTo(0)">
+            <ServiceGlyph service="undo" />
+            Undo everything
+          </button>
+        </Transition>
+      </section>
 
       <main class="main">
         <History
@@ -149,21 +182,8 @@ onBeforeUnmount(() => {
       </main>
     </div>
 
-    <footer class="footer">
-      <div class="page footer-inner">
-        <div v-if="flags.dev" class="dev">
-          <span class="label">Dev</span>
-          <button v-for="k in DEMO_KINDS" :key="k" type="button" class="btn small" @click="demoAct(k)">Add {{ k }}</button>
-          <button type="button" class="btn small" @click="reset()">Reset</button>
-        </div>
-        <div class="bar">
-          <TaskButtons />
-          <div class="side">
-            <VoiceCallPanel />
-            <a class="second" href="?world=1" target="_blank" rel="noopener">Open the second screen</a>
-          </div>
-        </div>
-      </div>
+    <footer class="dock">
+      <TaskButtons />
     </footer>
 
     <Transition name="toast">
@@ -187,88 +207,41 @@ onBeforeUnmount(() => {
   overflow: hidden;
 }
 .page {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
   width: 100%;
   max-width: var(--page);
   margin: 0 auto;
-  padding: 0 1.5rem;
+  padding: 1.25rem 1.5rem 0;
 }
-.app > .page {
-  flex: 1;
-  min-height: 0;
+.top {
   display: flex;
-  flex-direction: column;
-  padding-top: 1.5rem;
+  align-items: center;
+  gap: 0.75rem;
 }
 .brand {
-  display: flex;
-  align-items: baseline;
+  --glyph: 1rem;
+  display: inline-flex;
+  align-items: center;
   gap: 0.6rem;
-}
-.name {
   font-weight: 500;
 }
-.tagline {
-  font-size: 0.875rem;
-  color: var(--text-2);
+.logo {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  color: var(--on-primary);
+  background: var(--primary);
+  border-radius: 50%;
 }
-.demo-tag {
-  margin-left: auto;
-  font-size: 0.8125rem;
-  color: var(--amber);
-  padding: 0.1rem 0.55rem;
-  background: var(--amber-bg);
-  border-radius: var(--radius-pill);
-}
-.summary {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 1rem;
-  margin: 2rem 0 1rem;
-}
-.heading {
-  margin: 0;
-  font-size: 1.75rem;
-  font-weight: 500;
-  letter-spacing: -0.01em;
-  line-height: 1.2;
-  font-variant-numeric: tabular-nums;
-}
-.subline {
-  margin: 0.3rem 0 0;
-  color: var(--text-2);
-  font-variant-numeric: tabular-nums;
-}
-.main {
+.spacer {
   flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding-bottom: 1.5rem;
-}
-.footer {
-  flex: none;
-  background: var(--surface);
-  border-top: 1px solid var(--line);
-}
-.footer-inner {
-  padding-top: 1rem;
-  padding-bottom: 1rem;
-}
-.bar {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 1.5rem;
-}
-.side {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 0.5rem;
-  flex: none;
 }
 .second {
-  font-size: 0.875rem;
+  flex: none;
   color: var(--text-2);
 }
 .second:hover {
@@ -279,20 +252,107 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   align-items: center;
   gap: 0.4rem;
-  margin-bottom: 0.9rem;
+  margin-top: 1rem;
 }
+
+.hero {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1.5rem;
+  margin: 3rem 0 1.5rem;
+  padding-bottom: 1.5rem;
+  border-bottom: 1px solid var(--line);
+}
+.hero.quiet {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.heading {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  margin: 0;
+  font-weight: 500;
+}
+.count {
+  font-size: 5rem;
+  line-height: 0.9;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+  transition: color var(--dur) var(--ease);
+}
+.count.zero {
+  color: var(--line-strong);
+}
+.unit {
+  font-size: 1.375rem;
+  line-height: 1.2;
+}
+.subline {
+  margin: 0.75rem 0 0;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+.needs {
+  color: var(--text);
+  font-weight: 500;
+}
+.big {
+  --glyph: 1.125rem;
+  flex: none;
+  height: 3.25rem;
+  padding: 0 1.6rem 0 1.3rem;
+  font-size: 1rem;
+}
+.pop-enter-active,
+.pop-leave-active {
+  transition:
+    opacity var(--dur) var(--ease),
+    transform var(--dur) var(--ease);
+}
+.pop-enter-from,
+.pop-leave-to {
+  opacity: 0;
+  transform: scale(0.94);
+}
+
+.main {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-bottom: 7rem;
+  scrollbar-width: thin;
+}
+
+/* the task dock floats over the list */
+.dock {
+  position: fixed;
+  left: 50%;
+  bottom: 1.25rem;
+  z-index: 30;
+  max-width: calc(100vw - 2rem);
+  padding: 0.35rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  box-shadow: var(--shadow-dock);
+  transform: translateX(-50%);
+}
+
 .toast {
   position: fixed;
   left: 50%;
-  bottom: 7.5rem;
+  top: 1.25rem;
   transform: translateX(-50%);
   z-index: 60;
   max-width: min(36rem, calc(100vw - 2rem));
-  padding: 0.6rem 1rem;
+  padding: 0.7rem 1.25rem;
   font-size: 0.9375rem;
   color: var(--on-primary);
   background: var(--primary);
-  border-radius: var(--radius);
+  border-radius: var(--radius-pill);
   box-shadow: var(--shadow);
 }
 .toast.error {
@@ -307,32 +367,33 @@ onBeforeUnmount(() => {
 .toast-enter-from,
 .toast-leave-to {
   opacity: 0;
-  transform: translate(-50%, 6px);
+  transform: translate(-50%, -8px) scale(0.96);
 }
-:root.stage .tagline,
 :root.stage .second {
   display: none;
 }
+@media (max-width: 480px) {
+  .top .chip {
+    display: none;
+  }
+}
 @media (max-width: 760px) {
   .app,
-  .app > .page,
+  .page,
   .main {
     height: auto;
     overflow: visible;
   }
-  .summary {
-    flex-wrap: wrap;
-    align-items: flex-start;
-  }
-  .heading {
-    font-size: 1.375rem;
-  }
-  .bar {
+  .hero {
     flex-direction: column;
     align-items: stretch;
+    margin-top: 2rem;
   }
-  .side {
-    align-items: flex-start;
+  .count {
+    font-size: 3.5rem;
+  }
+  .unit {
+    font-size: 1.125rem;
   }
 }
 </style>
