@@ -18,6 +18,7 @@ import ServicePanel from './components/ServicePanel.vue'
 import ActionRow from './components/ActionRow.vue'
 import Scrubber from './components/Scrubber.vue'
 import ConflictDialog from './components/ConflictDialog.vue'
+import ConnectionBanner from './components/ConnectionBanner.vue'
 import WorldGrid from './components/WorldGrid.vue'
 
 /** Second-screen demo world (`?world=1`) — full-viewport grid, no timeline chrome. */
@@ -96,6 +97,7 @@ onBeforeUnmount(() => {
 <template>
   <WorldGrid v-if="worldMode" />
   <div v-else class="app">
+    <ConnectionBanner />
     <AppHeader />
     <TaskCards />
 
@@ -124,7 +126,7 @@ onBeforeUnmount(() => {
 
           <div v-if="!actions.length" class="empty">
             <div class="empty-caps"><span class="kbd big">Strg</span><span class="kbd big">Z</span></div>
-            <p>Nothing has happened yet. Click a task card above.</p>
+            <p>No agent actions yet. Pick a task card.</p>
           </div>
         </div>
 

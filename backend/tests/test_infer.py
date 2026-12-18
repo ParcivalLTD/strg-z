@@ -1,12 +1,14 @@
 """Undo inference for a tool nobody wrote an undo for: Grok proposes, the re-read decides."""
 
 import json
+from pathlib import Path
+from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from strgz.config import Settings
+from strgz.config import ROOT, Settings
 from strgz.engine import current_agent
-from strgz.infer import INFERRED_NOTE, Inferrer
+from strgz.infer import INFERRED_NOTE, Inferrer, grok_cli_brain
 from strgz.server import build_world
 from strgz.services import demo
 from strgz.thirdparty import board
@@ -158,3 +160,32 @@ async def test_without_grok_unknown_tools_stay_honest_red(world):
     await act(world, "board_create_card", title="x")
     row = world.journal.all()[0]
     assert (row["service"], row["colour"], row["undo"]) == ("unknown", "red", None)
+
+
+async def test_grok_cli_brain_runs_outside_the_repository(tmp_path):
+    """Inference must not inherit the repo cwd (skills / .grok config steal the single turn)."""
+    answer = {"read": {"tool": "board_list_cards", "args": {}}, "why": "list"}
+    envelope = json.dumps({"result": json.dumps(answer)}).encode()
+
+    class Proc:
+        returncode = 0
+
+        async def communicate(self):
+            return envelope, b""
+
+        def kill(self):
+            pass
+
+    with patch("strgz.infer.shutil.which", return_value="/usr/bin/grok"), \
+            patch("strgz.infer.asyncio.create_subprocess_exec", new_callable=AsyncMock) as spawn:
+        spawn.return_value = Proc()
+        brain = grok_cli_brain(binary="/usr/bin/grok")
+        out = await brain([{"role": "system", "content": "sys"}, {"role": "user", "content": "hi"}])
+
+    assert out == answer
+    assert spawn.await_count == 1
+    cwd = Path(spawn.await_args.kwargs["cwd"]).resolve()
+    repo = ROOT.resolve()
+    assert cwd != repo and repo not in cwd.parents
+    assert "--max-turns" in spawn.await_args.args
+    assert spawn.await_args.args[spawn.await_args.args.index("--max-turns") + 1] == "1"

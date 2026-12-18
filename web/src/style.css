@@ -34,10 +34,23 @@
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* ?stage=1: projector mode. Everything is sized in rem, so this scales the whole UI. */
+/* ?stage=1: projector mode. Readable at 1920×1080 from ~3 m; no sideways scroll at 1280×720. */
 :root.stage {
+  /* Body text ≥ 20 px; rem cascade scales the whole UI. */
   font-size: 21.6px;
-  --page: 88rem;
+  /* Cap the page so 1280×720 never grows a horizontal scrollbar. */
+  --page: min(88rem, calc(100vw - 2rem));
+  /* Bump tertiary text: --text-3 on --bg must clear 4.5:1 on a projector. */
+  --text-3: #9a9a9a;
+  /* Keep status hues distinct under wash lighting (dots / rings / labels only). */
+  --green: #5eeba0;
+  --amber: #ffcc4d;
+  --red: #ff8e8e;
+}
+
+:root.stage body,
+:root.stage #app {
+  overflow-x: hidden;
 }
 
 *,

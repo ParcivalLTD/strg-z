@@ -5,9 +5,12 @@ The model is scripted here; tests/test_live_grok.py runs the same cards against 
 
 import json
 import socket
+import stat
 import threading
 import time
+from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
 
 import pytest
 import uvicorn
@@ -16,8 +19,9 @@ from fastmcp import Client
 from mcp.shared.exceptions import MCPError
 
 from strgz import agent
-from strgz.config import Settings
+from strgz.config import ROOT, Settings
 from strgz.engine import current_agent
+from strgz.journal import Bus, Journal
 from strgz.server import build_world, create_app
 from strgz.services import demo
 from strgz.thirdparty import board
@@ -169,3 +173,66 @@ def test_api_runs_a_card_and_lists_cards(tmp_path):
 
         assert http.post("/api/agent/run", json={"card": 99}).status_code == 404
         assert http.post("/api/agent/run", json={}).status_code == 400
+
+
+def test_cli_config_is_outside_repo_mode_600_and_labels_grok_loop(tmp_path):
+    path = agent.write_cli_config(
+        "http://127.0.0.1:8000/mcp", token="s3cret", workspace=tmp_path / "outside"
+    )
+    text = path.read_text()
+    assert 'X-Agent = "grok-loop"' in text
+    assert 'Authorization = "Bearer s3cret"' in text
+    assert 'url = "http://127.0.0.1:8000/mcp"' in text
+    assert path.stat().st_mode & 0o777 == stat.S_IRUSR | stat.S_IWUSR
+    repo = ROOT.resolve()
+    cwd = path.parent.parent.resolve()
+    assert cwd != repo and repo not in cwd.parents
+
+
+async def test_run_task_cli_fills_steps_from_journal(tmp_path):
+    journal = Journal(tmp_path / "j.sqlite", Bus())
+    journal.add(agent="demo", tool="noise", title="ignore", args={}, result={},
+                colour="green", status="done")
+    journal.add(agent="grok-loop", tool="demo_post_message", title="hi",
+                args={"channel": "#team", "text": "hi"}, result={"ok": True},
+                colour="green", status="done")
+    # Pre-existing grok-loop row must not appear in steps (only ids after the run starts).
+    before = journal.all()[-1]["id"]
+
+    envelope = json.dumps({"result": "Posted."}).encode()
+
+    class Proc:
+        returncode = 0
+
+        async def communicate(self):
+            # Simulate the CLI hitting /mcp mid-run: a new journal row appears.
+            journal.add(agent="grok-loop", tool="demo_create_event", title="Coffee",
+                        args={"title": "Coffee"}, result={"event_id": "e1"},
+                        colour="green", status="done")
+            journal.add(agent="other", tool="skip_me", title="x", args={}, result={},
+                        colour="green", status="done")
+            return envelope, b""
+
+        def kill(self):
+            pass
+
+    cfg = Settings(_env_file=None, strgz_db=str(tmp_path / "unused.sqlite"),
+                   strgz_connector_token="tok", xai_api_key="")
+    with patch("strgz.agent.shutil.which", return_value="/usr/bin/grok"), \
+            patch("strgz.agent.asyncio.create_subprocess_exec", new_callable=AsyncMock) as spawn:
+        spawn.return_value = Proc()
+        run = await agent.run_task_cli("do it", settings=cfg, journal=journal)
+
+    assert run.reply == "Posted."
+    assert [(s.tool, s.args, s.ok) for s in run.steps] == [
+        ("demo_create_event", {"title": "Coffee"}, True),
+    ]
+    assert json.loads(run.steps[0].result) == {"event_id": "e1"}
+    assert all(r["id"] > before or r["tool"] != "demo_create_event" for r in journal.all())
+
+    cwd = Path(spawn.await_args.kwargs["cwd"]).resolve()
+    repo = ROOT.resolve()
+    assert cwd != repo and repo not in cwd.parents
+    config = (cwd / ".grok" / "config.toml").read_text()
+    assert 'X-Agent = "grok-loop"' in config
+    assert 'Authorization = "Bearer tok"' in config
