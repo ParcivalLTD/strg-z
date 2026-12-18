@@ -1,0 +1,40 @@
+[project]
+name = "strgz"
+version = "0.1.0"
+description = "Strg+Z für die Welt: an undo proxy for agents acting in real apps"
+requires-python = ">=3.12"
+dependencies = [
+    "fastmcp",
+    "fastapi",
+    "uvicorn[standard]",
+    "sse-starlette",
+    "pydantic-settings",
+    "httpx",
+    "openai",
+    "google-api-python-client",
+    "google-auth-oauthlib",
+    "slack-sdk",
+    "stripe",
+    "livekit-api",
+]
+
+[project.optional-dependencies]
+# Percept-1 voice agent. The Mazed plugin itself is not on PyPI; install it with scripts/install_mazed.sh
+voice = ["livekit-agents~=1.8"]
+
+[dependency-groups]
+dev = ["pytest", "pytest-asyncio", "ruff"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["strgz"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 110
