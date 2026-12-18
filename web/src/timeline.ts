@@ -1,5 +1,6 @@
 // Timeline state: the journal mirrored from the backend, plus rewind progress.
 import { computed, reactive, ref, shallowRef } from 'vue'
+import { describe } from './describe'
 import {
   api,
   type Action,
@@ -39,7 +40,7 @@ let toastTimer: ReturnType<typeof setTimeout> | undefined
 export function say(text: string, kind: 'info' | 'error' = 'info') {
   toast.value = { text, kind, key: Date.now() }
   clearTimeout(toastTimer)
-  toastTimer = setTimeout(() => (toast.value = null), kind === 'error' ? 6000 : 2600)
+  toastTimer = setTimeout(() => (toast.value = null), kind === 'error' ? 6000 : 5000)
 }
 
 /** Oldest first, by id (timeline order). */
@@ -90,7 +91,7 @@ async function load() {
     // A rewind finished while we were disconnected.
     if (rewinding.value && !list.some((a) => a.status === 'undoing')) rewinding.value = null
   } catch (e) {
-    say(`Could not load the timeline: ${(e as Error).message}`, 'error')
+    say(`Couldn’t load the history: ${(e as Error).message}`, 'error')
   }
 }
 
@@ -116,7 +117,7 @@ async function loadBoard() {
 function onAgent(e: AgentEvent) {
   agentRun.value = e
   if (e.state === 'finished' || e.state === 'failed') {
-    if (e.state === 'failed' && e.error) say(`Agent failed: ${e.error}`, 'error')
+    if (e.state === 'failed' && e.error) say(`Grok stopped: ${e.error}. Nothing else changed.`, 'error')
     // Keep the finished/failed state briefly so the spinner can settle, then clear.
     setTimeout(() => {
       if (agentRun.value?.run === e.run) agentRun.value = null
@@ -166,8 +167,10 @@ export async function rewindTo(toId: number) {
   try {
     const { results } = await api.rewind(toId)
     results?.forEach(upsert)
+    const n = results?.filter((r) => r.status === 'undone' || r.status === 'compensated').length ?? 0
+    if (n) say(`${n} ${n === 1 ? 'change' : 'changes'} undone`)
   } catch (e) {
-    say(`Rewind failed: ${(e as Error).message}`, 'error')
+    say(`Couldn’t undo: ${(e as Error).message}`, 'error')
   } finally {
     rewinding.value = null
   }
@@ -178,7 +181,7 @@ export function undoLast() {
   const list = actions.value
   const k = position.value
   if (k === 0 || rewinding.value) return
-  say(`Undoing “${list[k - 1].title}”`)
+  say(`Undoing: ${describe(list[k - 1])}`)
   rewindTo(k >= 2 ? list[k - 2].id : 0)
 }
 
@@ -221,6 +224,6 @@ export async function runCard(n: number) {
       text: started.text,
     }
   } catch (e) {
-    say(`Could not start card ${n}: ${(e as Error).message}`, 'error')
+    say(`Couldn’t start task ${n}: ${(e as Error).message}`, 'error')
   }
 }
