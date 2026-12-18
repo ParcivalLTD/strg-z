@@ -10,8 +10,8 @@ app fits in your head, and nothing gets loaded from the network at the venue.
 | `src/api.ts` | Typed client: REST calls, the SSE subscription with reconnect, URL modes |
 | `src/mock.ts` | In-browser fake backend for `?mock=1` (same interface as `api.ts`) |
 | `src/timeline.ts` | Slider maths: the stop ↔ `to_id` mapping, which rows are "in effect" |
-| `src/App.vue` | Layout, keyboard (`Ctrl/Cmd+Z`), the dev toolbar |
-| `src/components/` | `AppHeader`, `ActionRow`, `Scrubber`, `ConflictDialog`, `ServiceGlyph` |
+| `src/App.vue` | Layout, keyboard (`Ctrl/Cmd+Z`, `1`–`6` run task cards), the dev toolbar |
+| `src/components/` | `Tape` (clips + playhead, the rewind slider), `TaskKeys`, `Inspector`, `ConflictDialog`, `ServiceGlyph`, `VoiceCallPanel`, `WorldGrid` |
 | `src/style.css` | Design tokens and the global styles |
 | `vite.config.ts` | `/api` proxy to `:8000`, set up so SSE isn't buffered |
 
