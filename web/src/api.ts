@@ -13,7 +13,7 @@ export type Status =
   | 'conflict'
   | 'failed'
 export type Service = 'calendar' | 'gmail' | 'slack' | 'github' | 'stripe' | 'demo' | 'unknown'
-export type DemoKind = 'event' | 'post' | 'payment' | 'email'
+export type DemoKind = 'event' | 'post' | 'payment' | 'email' | 'card'
 export type ConflictChoice = 'overwrite' | 'keep'
 
 export interface Action {
@@ -38,6 +38,34 @@ export interface RewindEvent {
   to_id: number
 }
 
+export interface TaskCard {
+  n: number
+  title: string
+  prompt: string
+}
+
+export interface AgentEvent {
+  run: number
+  state: 'started' | 'step' | 'finished' | 'failed'
+  card: number | null
+  text?: string
+  tool?: string
+  ok?: boolean
+  reply?: string
+  error?: string
+}
+
+export interface BoardCard {
+  card_id: string
+  title: string
+  column: string
+}
+
+export interface BoardState {
+  columns: string[]
+  cards: BoardCard[]
+}
+
 export type ConnState = 'connecting' | 'live' | 'reconnecting'
 
 export interface StreamHandlers {
@@ -45,6 +73,8 @@ export interface StreamHandlers {
   action(a: Action): void
   reset(): void
   rewind(e: RewindEvent): void
+  agent?(e: AgentEvent): void
+  board?(b: BoardState): void
   conn(state: ConnState): void
 }
 
@@ -56,6 +86,14 @@ export interface Api {
   confirm(id: number, approve: boolean): Promise<Action>
   demoAct(kind: DemoKind): Promise<unknown>
   reset(): Promise<unknown>
+  getAgentCards(): Promise<{ cards: TaskCard[]; ready: boolean }>
+  runAgent(body: { card?: number; text?: string; wait?: boolean }): Promise<{
+    run: number
+    card: number | null
+    state: string
+    text?: string
+  }>
+  getBoard(): Promise<BoardState>
   /** Subscribe to `/api/events`. Reconnects by itself; returns an unsubscribe function. */
   subscribe(h: StreamHandlers): () => void
 }
@@ -110,6 +148,14 @@ function subscribeSse(h: StreamHandlers): () => void {
       const r = parse<RewindEvent>(e)
       if (r) h.rewind(r)
     })
+    src.addEventListener('agent', (e) => {
+      const a = parse<AgentEvent>(e)
+      if (a && typeof a.run === 'number') h.agent?.(a)
+    })
+    src.addEventListener('board', (e) => {
+      const b = parse<BoardState>(e)
+      if (b && Array.isArray(b.cards)) h.board?.(b)
+    })
     // Native EventSource retry gives up on HTTP errors (e.g. a 502 from the proxy while
     // the backend restarts), so always reconnect ourselves with a capped backoff.
     src.onerror = () => {
@@ -137,6 +183,9 @@ const httpApi: Api = {
   confirm: (id, approve) => req('POST', `/api/confirm/${id}`, { approve }),
   demoAct: (kind) => req('POST', '/api/demo/act', { kind }),
   reset: () => req('POST', '/api/reset'),
+  getAgentCards: () => req('GET', '/api/agent/cards'),
+  runAgent: (body) => req('POST', '/api/agent/run', body),
+  getBoard: () => req('GET', '/api/board'),
   subscribe: subscribeSse,
 }
 
