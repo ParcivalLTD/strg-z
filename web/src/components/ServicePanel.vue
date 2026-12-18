@@ -7,12 +7,12 @@ import ServiceGlyph from './ServiceGlyph.vue'
 type Tab = Service | 'board'
 
 const TABS: { id: Tab; label: string }[] = [
+  { id: 'board', label: 'Board' },
   { id: 'calendar', label: 'Calendar' },
   { id: 'gmail', label: 'Gmail' },
   { id: 'slack', label: 'Slack' },
   { id: 'github', label: 'GitHub' },
   { id: 'stripe', label: 'Stripe' },
-  { id: 'board', label: 'Board' },
 ]
 
 const tab = ref<Tab>('board')
@@ -48,7 +48,7 @@ const byColumn = computed(() => {
 </script>
 
 <template>
-  <aside class="panel" aria-label="Live services">
+  <aside class="panel v-border" aria-label="Live services">
     <div class="tabs" role="tablist">
       <button
         v-for="t in TABS"
@@ -69,7 +69,7 @@ const byColumn = computed(() => {
       <template v-if="tab === 'board'">
         <div class="board-head">
           <span class="label">project board</span>
-          <span class="mono unknown">unknown tool</span>
+          <span class="pill mono">UNKNOWN TOOL · GROK INFERRED</span>
         </div>
         <div class="columns">
           <div v-for="col in byColumn" :key="col.column" class="column">
@@ -107,58 +107,67 @@ const byColumn = computed(() => {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: rgba(15, 15, 15, 0.7);
+  background: var(--surface);
+  border-radius: var(--radius-card);
   overflow: hidden;
+  box-shadow: none;
 }
 .tabs {
   display: flex;
   flex-wrap: wrap;
   gap: 0;
   border-bottom: 1px solid var(--line);
-  background: rgba(8, 8, 8, 0.5);
+  background: var(--bg);
 }
 .tab {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
+  gap: 0.3rem;
   height: 2rem;
-  padding: 0 0.65rem;
-  font-size: 0.7rem;
+  padding: 0 0.55rem;
+  font-size: 0.68rem;
   font-weight: 500;
   color: var(--text-3);
   background: transparent;
   border: 0;
   border-right: 1px solid var(--line);
   cursor: pointer;
-  transition: color var(--dur) var(--ease), background var(--dur) var(--ease);
+  box-shadow: none;
+  transition:
+    color var(--dur) var(--ease),
+    background var(--dur) var(--ease);
 }
 .tab:hover {
   color: var(--text-2);
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--surface-2);
 }
 .tab.active {
   color: var(--text);
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--surface-2);
   box-shadow: inset 0 -1px 0 var(--text);
 }
 .body {
   flex: 1;
   min-height: 0;
-  padding: 0.7rem 0.85rem 0.85rem;
+  padding: 0.65rem 0.75rem 0.75rem;
   overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--surface-3) transparent;
 }
 .board-head {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: 0.75rem;
-  margin-bottom: 0.55rem;
+  margin-bottom: 0.5rem;
 }
-.unknown {
-  font-size: 0.68rem;
+.pill {
+  font-size: 0.58rem;
+  letter-spacing: 0.04em;
+  padding: 0.15rem 0.45rem;
   color: var(--red);
+  background: var(--red-soft);
+  border-radius: var(--radius-pill);
 }
 .count {
   font-size: 0.68rem;
@@ -167,32 +176,33 @@ const byColumn = computed(() => {
 .columns {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.5rem;
+  gap: 0.4rem;
 }
 .column {
-  min-height: 4.5rem;
-  padding: 0.4rem;
-  background: rgba(0, 0, 0, 0.25);
+  min-height: 4rem;
+  padding: 0.35rem;
+  background: var(--bg);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-inner);
 }
 .col-label {
-  margin-bottom: 0.35rem;
+  margin-bottom: 0.3rem;
 }
 .chips {
   display: flex;
   flex-direction: column;
-  gap: 0.3rem;
+  gap: 0.25rem;
 }
 .chip {
-  padding: 0.35rem 0.45rem;
-  font-size: 0.74rem;
+  padding: 0.3rem 0.4rem;
+  font-size: 0.72rem;
   font-weight: 500;
   line-height: 1.3;
   color: var(--text);
   background: var(--surface-2);
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--line);
   border-radius: 5px;
+  box-shadow: none;
 }
 .col-empty {
   font-size: 0.7rem;
@@ -205,31 +215,31 @@ const byColumn = computed(() => {
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
+  gap: 0.3rem;
 }
 .row {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 0.45rem;
-  padding: 0.35rem 0.4rem;
+  gap: 0.4rem;
+  padding: 0.3rem 0.35rem;
   border: 1px solid var(--line);
   border-radius: 5px;
-  background: rgba(0, 0, 0, 0.2);
+  background: var(--bg);
 }
 .row-title {
-  font-size: 0.74rem;
+  font-size: 0.72rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .st {
-  font-size: 0.66rem;
+  font-size: 0.64rem;
   color: var(--text-3);
 }
 .empty {
-  margin: 0.4rem 0 0;
-  font-size: 0.78rem;
+  margin: 0.35rem 0 0;
+  font-size: 0.76rem;
   color: var(--text-3);
   line-height: 1.4;
 }

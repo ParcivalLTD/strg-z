@@ -1,26 +1,36 @@
 :root {
-  --bg: #050505;
-  --surface: #0f0f0f;
-  --surface-2: #161616;
-  --line: rgba(255, 255, 255, 0.08);
-  --line-strong: rgba(255, 255, 255, 0.14);
-  --text: #ededed;
-  --text-2: #a1a1a1;
-  --text-3: #6b6b6b;
-  --green: #4ade80;
-  --amber: #fbbf24;
-  --red: #f87171;
-  --green-soft: rgba(74, 222, 128, 0.14);
-  --amber-soft: rgba(251, 191, 36, 0.14);
-  --red-soft: rgba(248, 113, 113, 0.14);
+  --bg: #0d0d0f;
+  --surface: #161618;
+  --surface-2: #1c1c1f;
+  --surface-3: #232326;
+  --surface-3-hover: #2a2a2e;
 
-  --font-sans: 'Geist Sans', ui-sans-serif, system-ui, sans-serif;
+  --text: #ededed;
+  --text-2: rgba(237, 237, 237, 0.6);
+  --text-3: rgba(237, 237, 237, 0.4);
+  --eyebrow: #bdbdbd;
+  --ink: #0d0d0f;
+
+  --line: rgba(237, 237, 237, 0.1);
+  --line-strong: rgba(237, 237, 237, 0.2);
+
+  --green: #00d294;
+  --amber: #fcbb00;
+  --red: #fb2c36;
+  --green-soft: rgba(0, 210, 148, 0.14);
+  --amber-soft: rgba(252, 187, 0, 0.14);
+  --red-soft: rgba(251, 44, 54, 0.14);
+
+  --font-sans: 'Onest', 'Geist Sans', ui-sans-serif, system-ui, sans-serif;
   --font-mono: 'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
 
   --dur: 200ms;
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   --radius: 8px;
-  --page: 78rem;
+  --radius-card: 10px;
+  --radius-inner: 8px;
+  --radius-pill: 9999px;
+  --page: 1300px;
 
   color-scheme: dark;
   font-family: var(--font-sans);
@@ -36,16 +46,12 @@
 
 /* ?stage=1: projector mode. Readable at 1920×1080 from ~3 m; no sideways scroll at 1280×720. */
 :root.stage {
-  /* Body text ≥ 20 px; rem cascade scales the whole UI. */
   font-size: 21.6px;
-  /* Cap the page so 1280×720 never grows a horizontal scrollbar. */
-  --page: min(88rem, calc(100vw - 2rem));
+  --page: min(1300px, calc(100vw - 2rem));
   /* Bump tertiary text: --text-3 on --bg must clear 4.5:1 on a projector. */
-  --text-3: #9a9a9a;
-  /* Keep status hues distinct under wash lighting (dots / rings / labels only). */
-  --green: #5eeba0;
-  --amber: #ffcc4d;
-  --red: #ff8e8e;
+  --text-3: rgba(237, 237, 237, 0.72);
+  --text-2: rgba(237, 237, 237, 0.78);
+  --eyebrow: #d4d4d4;
 }
 
 :root.stage body,
@@ -66,14 +72,27 @@ body {
   overflow: hidden;
 }
 
-body::before {
+/* Film grain — offline SVG noise, no network. */
+body::after {
   content: '';
   position: fixed;
-  inset: 0 0 auto 0;
-  height: 28rem;
-  pointer-events: none;
-  background: radial-gradient(60% 100% at 50% 0%, rgba(255, 255, 255, 0.055), transparent 70%);
+  inset: 0;
   z-index: 0;
+  pointer-events: none;
+  opacity: 0.035;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+  background-size: 180px 180px;
+}
+.v-noise {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.035;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+  background-size: 180px 180px;
 }
 
 #app {
@@ -88,11 +107,24 @@ button {
 }
 
 :focus-visible {
-  outline: 1px solid rgba(255, 255, 255, 0.5);
+  outline: 1px solid rgba(237, 237, 237, 0.55);
   outline-offset: 2px;
 }
 
-/* small uppercase mono label */
+/* Crisp inset hairline — depth without drop shadows. */
+.v-border {
+  position: relative;
+}
+.v-border::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--line);
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 1;
+}
+
 .label {
   font-family: var(--font-mono);
   font-size: 0.66rem;
@@ -106,7 +138,6 @@ button {
   font-family: var(--font-mono);
 }
 
-/* keyboard hint */
 .kbd {
   display: inline-flex;
   align-items: center;
@@ -118,7 +149,7 @@ button {
   font-weight: 500;
   line-height: 1.4;
   color: var(--text-2);
-  background: #121212;
+  background: var(--surface-2);
   border: 1px solid var(--line-strong);
   border-bottom-width: 2px;
   border-radius: 5px;
@@ -148,13 +179,14 @@ button {
   align-items: center;
   gap: 0.4rem;
   height: 1.85rem;
-  padding: 0 0.75rem;
+  padding: 0 0.85rem;
   font-size: 0.8rem;
   font-weight: 500;
   color: var(--text);
   background: transparent;
   border: 1px solid var(--line-strong);
-  border-radius: 6px;
+  border-radius: var(--radius-pill);
+  box-shadow: none;
   cursor: pointer;
   transition:
     background var(--dur) var(--ease),
@@ -162,36 +194,44 @@ button {
     color var(--dur) var(--ease);
 }
 .btn:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.05);
-  border-color: rgba(255, 255, 255, 0.24);
+  background: var(--surface-3);
+  border-color: var(--line-strong);
 }
 .btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
 .btn.primary {
-  color: #0a0a0a;
+  color: var(--ink);
   background: var(--text);
   border-color: var(--text);
 }
 .btn.primary:hover:not(:disabled) {
-  background: #ffffff;
-  border-color: #ffffff;
+  background: #d4d4d4;
+  border-color: #d4d4d4;
 }
 .btn.danger {
   color: var(--red);
 }
 .btn.small {
   height: 1.6rem;
-  padding: 0 0.6rem;
+  padding: 0 0.7rem;
   font-size: 0.74rem;
+}
+.btn.ghost {
+  background: var(--surface-3);
+  border-color: transparent;
+  color: var(--text);
+}
+.btn.ghost:hover:not(:disabled) {
+  background: var(--surface-3-hover);
 }
 
 .spinner {
   display: inline-block;
   width: 0.75rem;
   height: 0.75rem;
-  border: 1.5px solid rgba(255, 255, 255, 0.18);
+  border: 1.5px solid rgba(237, 237, 237, 0.18);
   border-top-color: var(--text);
   border-radius: 50%;
   animation: spin 0.8s linear infinite;

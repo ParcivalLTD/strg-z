@@ -14,6 +14,9 @@ importers:
       '@fontsource/geist-sans':
         specifier: ^5.3.1
         version: 5.3.1
+      '@fontsource/onest':
+        specifier: ^5.3.2
+        version: 5.3.2
       livekit-client:
         specifier: ^2.26.3
         version: 2.26.3(@types/dom-mediacapture-record@1.0.22)
@@ -67,6 +70,9 @@ packages:
 
   '@fontsource/geist-sans@5.3.1':
     resolution: {integrity: sha512-uSKsOZOxmOnGwLeliFyzojmLwTrVoi45AzY2bOPUOwQP7dBl14y8ck0TpwX9filu59SjdLUOZMItNxBL1xzRRA==}
+
+  '@fontsource/onest@5.3.2':
+    resolution: {integrity: sha512-71KtKtNMC+9uKX7A6y4pOnfO9SKfiIb7zpOpTFme1ZnTo3V2kxgMrsw990kAogutUBUqW0kntA59ruDl/0z2pw==}
 
   '@jridgewell/sourcemap-codec@1.6.0':
     resolution: {integrity: sha512-T7jf+5zgsZHwNJ4lvQ7/aezbyk0nNX+zJVWpmHA7VYsEx7a7qr5Rg5IbtJFqkgze5Y2sruq1RUY8Q837Od7iFw==}
@@ -553,6 +559,8 @@ snapshots:
   '@fontsource/geist-mono@5.3.1': {}
 
   '@fontsource/geist-sans@5.3.1': {}
+
+  '@fontsource/onest@5.3.2': {}
 
   '@jridgewell/sourcemap-codec@1.6.0': {}
 
