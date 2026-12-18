@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// "Try a task": a dock of pill buttons. The number is the 1–6 key, shown as a small badge, not a keycap.
+// "Try a task": a dock of pill buttons. The number is the card's key (1–9), shown as a small badge, not a keycap.
 import { computed } from 'vue'
 import { agentReady, agentRun, agentRunning, runCard, taskCards } from '../timeline'
 

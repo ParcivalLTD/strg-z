@@ -101,7 +101,7 @@ function onKey(e: KeyboardEvent) {
   }
   if (mod || e.altKey || conflictAction.value) return
   const n = Number(e.key)
-  if (n >= 1 && n <= 6 && !agentRunning.value && agentReady.value && taskCards.value?.some((c) => c.n === n)) {
+  if (n >= 1 && n <= 9 && !agentRunning.value && agentReady.value && taskCards.value?.some((c) => c.n === n)) {
     runCard(n)
   }
 }
