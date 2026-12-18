@@ -53,6 +53,7 @@ One row in the append-only journal. The UI upserts by `id`.
 | POST | `/api/reset` | | clears the journal, demo service and board; broadcasts `reset` |
 | GET  | `/api/agent/cards` | | `{ "cards": [{ "n", "title", "prompt" }], "ready": bool }` from `docs/task-cards.md`; `ready` is false without `XAI_API_KEY` |
 | POST | `/api/agent/run` | `{ "card": 4 }` or `{ "text": "..." }`, optional `"wait": true` | Grok runs the card (or text) through the proxy as agent `grok-loop`. Returns `{ "run", "card", "state": "started", "text" }` at once, or with `wait` the finished run `{ ..., "state": "finished", "steps": [{ "tool", "args", "ok", "result" }], "reply" }`. 503 without `XAI_API_KEY` |
+| POST | `/api/voice/token` | | `{ "url", "token", "room": "strgz-demo" }` — signed LiveKit JWT for the Mazed call panel. 503 if LiveKit env is missing |
 
 ## Server-Sent Events: `GET /api/events`
 
