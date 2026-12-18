@@ -11,15 +11,18 @@ screen. Every decision today serves that moment.
 
 ## First, check the clock
 
-Run `date +%H:%M`. Times are CET, Friday 18 December:
+Run `date +%H:%M` whenever a new task starts, and work in the mode the clock says. Times are CET, Friday 18
+December. The form closes at 18:00, and a late submission scores nothing.
 
-| Time | What it means |
-|---|---|
-| 16:15 | Cut decision: drop whatever on the priority list isn't green yet |
-| 16:30 | Feature freeze: from here, only fix bugs on the demo path |
-| 17:15 | Record the video (`scripts/video.sh`) |
-| 17:45 | Submit; the form closes at 18:00 and a late submission scores zero |
-| 18:00 | One judging round per challenge; finalists pitch live at 20:00 |
+| Now | Mode | Do | Don't |
+|---|---|---|---|
+| before 15:00 | Build | Priority items top-down, wrappers, agent loop, Mazed voice, tests | Polish, refactor working code, new dependencies nobody has tried |
+| 15:00–16:15 | Integrate | Real apps end to end behind the slider, `?stage=1`, second screen, hosted demo build | New architecture; anything not on the priority list |
+| 16:15 | Cut decision | Drop whatever on the priority list isn't green yet | Keep "almost working" items |
+| 16:30–17:15 | Freeze | Demo-path bug fixes only, reset procedure, rehearse 5× | Any new feature |
+| 17:15–17:30 | Capture | Record and finish the video (`scripts/video.sh`), pitch and answers | Code changes unless the demo breaks |
+| 17:30–17:45 | Ship | `scripts/preflight.sh`, README, repo public, **submit at 17:45** | Force-pushing untested commits, CSS nits |
+| 18:00 / 20:00 | Judge | Table demos, reset between judges / finalist pitch | Live coding |
 
 After 16:30, steer new feature requests towards rehearsal, the video and the submission, and say why: a
 smooth demo of what exists scores more than a half-built feature that breaks on stage.
@@ -58,6 +61,10 @@ Each rule exists because breaking it either loses the judges' trust or breaks th
   force-moves branches), the demo Slack workspace and the two demo Google accounts.
 - **Secrets stay out of git, chat and logs** (`.env`, `secrets/`). Run `scripts/secrets_scan.sh` before
   anything becomes public.
+- **Two strikes, then step back.** If two fix attempts fail, stop patching and question the assumption
+  underneath: the wrong API version, a missing scope, an unsupported transport, a library prerequisite. A
+  dependency that eats more than 25 minutes without a clean path goes to its fallback or down the cut list.
+  Six hours leave no room for a third blind attempt.
 - **Say honestly who built what.** "Use of Grok Build" is 15% of the score, and the README and submission
   answers must match the git history (commit authors and messages show which work came from Grok Build
   agents and which from Grok Build). Credit Grok Build fully for its work, and don't claim the rest.

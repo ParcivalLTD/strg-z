@@ -47,8 +47,18 @@ scripts/video.sh finish ~/Videos/strgz-demo-XXXX.mp4 00:00:03 00:02:01   # from,
 scripts/video.sh check  ~/Videos/strgz-demo-XXXX-final.mp4
 ```
 
-`finish` cuts to the range and re-encodes to h264 + AAC with faststart (it plays everywhere and streams
-before fully downloading). `check` prints the duration and size, and fails if it's longer than 120 s.
+`finish` cuts to the range, levels the audio to broadcast loudness (EBU R128, -16 LUFS), so the voice is
+neither too quiet on a laptop nor clipping on venue speakers, and re-encodes to h264 + AAC with faststart (it
+plays everywhere and streams before fully downloading). `check` prints the duration and size, and fails if
+it's longer than 120 s.
+
+For the README, cut an 8-second GIF of the slider moment:
+
+```bash
+scripts/video.sh gif ~/Videos/strgz-demo-XXXX-final.mp4 00:00:48 8   # start, seconds
+```
+
+Move it to `docs/demo-preview.gif`, and keep it under about 5 MB.
 
 ## Upload
 

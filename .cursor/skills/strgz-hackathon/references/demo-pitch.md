@@ -57,8 +57,26 @@ fails, use the slider, and say so in one sentence. Don't debug in front of the j
    you say no.
 5. Close: "Undo is what lets you give an agent your real accounts."
 
+## When something breaks live: the five-second protocol
+
+Before every demo, open the finished video in a full-screen browser tab, paused at 0:00 and sitting right
+behind the app. If something fails:
+
+1. Stay calm and say one light line ("Venue Wi-Fi keeping us honest.").
+2. Allow exactly **one** retry: a refresh, or re-running the card. Never open DevTools, never read logs, never
+   type in a terminal in front of a judge.
+3. If that retry fails too, switch to the video tab and **narrate over it live**, as if it were the plan.
+4. If the video fails as well, walk through the architecture diagram in the README: the data flow and the
+   guarantees (re-read, conflict check, holds). Depth and composure still score.
+
 ## Judge questions
 
+Answer each one in about 15 seconds: the direct answer, one concrete proof, then a bridge back to the
+strongest point. Never invent something that isn't built; technical judges reward exact scope.
+
+- **"How much of this is real?"** Real: Google Calendar and Gmail on demo accounts, Slack, GitHub on a
+  sandbox repo, Stripe in test mode, Grok. Simulated: the demo world and the project board (it stands in
+  for a third-party tool), and the hosted mock demo. Say the test-mode parts out loud.
 - **"Isn't this Rubrik Agent Rewind?"** Rubrik rewinds data and systems it already protects, for
   enterprises. This undoes actions in other people's apps (the invite, the post, the payment), works for
   tools nobody wrote an undo for, and is one proxy in front of any agent.
@@ -68,6 +86,8 @@ fails, use the slider, and say so in one sentence. Don't debug in front of the j
   screen says so.
 - **"Does it scale?"** One undo step per tool, written once or inferred by Grok and verified.
 - **"What did Grok Build do?"** Name the parallel agents and what each built, as in the README. Be exact.
+- **"Who would pay for this?"** One sharp buyer: teams that let agents act in customer-facing tools
+  (support refunds, sales outreach, ops). The pain is the one bad action nobody can take back.
 
 ## Rehearsal protocol (16:30–17:15)
 

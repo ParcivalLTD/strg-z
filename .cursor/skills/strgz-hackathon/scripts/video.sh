@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Record, trim and check the 2-minute demo video.
 #   video.sh record [out.mp4] [--dry-run]   3 s countdown, then records the screen + mic + system audio; Ctrl+C stops
-#   video.sh finish <in.mp4> [from] [to]    cut (hh:mm:ss) and re-encode to <in>-final.mp4 (h264/AAC, faststart)
+#   video.sh finish <in.mp4> [from] [to]    cut (hh:mm:ss), level the audio (EBU R128, -16 LUFS) and re-encode
+#                                           to <in>-final.mp4 (h264/yuv420p/AAC, faststart); then runs check
+#   video.sh gif <in.mp4> [start] [secs]    8 s README preview GIF (800 px, 12 fps, palette) next to the input
 #   video.sh check <file.mp4>               duration and size; exit 1 if longer than 120 s
 # Env: STRGZ_MONITOR (default: first Hyprland monitor, else portal), STRGZ_AUDIO (default "default_output|default_input")
 set -euo pipefail
@@ -38,14 +40,28 @@ case "$cmd" in
     out="${in%.mp4}-final.mp4"
     args=(-y -v error -i "$in" -ss "$from")
     [ -n "$to" ] && args+=(-to "$to")
-    args+=(-c:v libx264 -preset veryfast -crf 22 -pix_fmt yuv420p -c:a aac -b:a 160k -movflags +faststart "$out")
+    args+=(-c:v libx264 -preset veryfast -crf 22 -pix_fmt yuv420p)
+    # Level the voice-over so it is neither too quiet on a laptop nor clipping on the venue speakers.
+    if [ -n "$(ffprobe -v error -select_streams a -show_entries stream=codec_type -of csv=p=0 "$in" | head -1)" ]; then
+      args+=(-af "loudnorm=I=-16:TP=-1.5:LRA=11" -c:a aac -b:a 160k -ar 48000)
+    else
+      args+=(-an)
+    fi
+    args+=(-movflags +faststart "$out")
     ffmpeg "${args[@]}"
     check "$out"
+    ;;
+  gif)
+    in="$1"; start="${2:-00:00:05}"; secs="${3:-8}"
+    out="${in%.mp4}-preview.gif"
+    ffmpeg -y -v error -ss "$start" -t "$secs" -i "$in" \
+      -vf "fps=12,scale=800:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128[p];[b][p]paletteuse=dither=bayer" "$out"
+    echo "$out: $(du -h "$out" | cut -f1) (keep it under ~5 MB so the README loads fast)"
     ;;
   check)
     check "$1"
     ;;
   *)
-    sed -n '2,7p' "$0"; exit 2
+    sed -n '2,10p' "$0"; exit 2
     ;;
 esac
